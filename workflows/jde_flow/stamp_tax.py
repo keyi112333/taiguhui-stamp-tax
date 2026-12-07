@@ -249,6 +249,28 @@ class StampTaxFlow:
         self.context.set("jde_ledger_path", path)
         return path
 
+    def report_path(self):
+        """共享盘中的运行表路径：印花税计税表 公司 YYYYMM.xlsx。"""
+        company = self.get("公司")
+        if company is None or not str(company).strip() or re.search(r'[<>:"/\\|?*\x00-\x1f]', str(company)):
+            raise ConfigError("印花税配置.公司 必填且不能包含文件名非法字符")
+        company = str(company).strip()
+        # 会计期间未配置时按自然月（当月），文件名统一用 yyyymm。
+        period = f"{self.accounting_period():%Y%m}"
+        output_dir = Path(self.get("输出目录") or self.config.get_path("output"))
+        if not output_dir.is_absolute():
+            output_dir = self.config.get_path("output") / output_dir
+        return output_dir / f"印花税计税表 {company} {period}.xlsx"
+
+    def historical_report(self):
+        """只分录录入时读取共享盘中的历史运行表。"""
+        path = self.report_path()
+        if not path.is_file():
+            raise ConfigError(
+                f"共享盘未找到会计期间 {self.accounting_period():%Y%m} 的运行表：{path}"
+            )
+        return path
+
     def create_template(self, ledger_path):
         """复制模板生成输出文件，按标题把明细账写入模板的 JDE明细账 页。"""
         input_dir = self.config.get_path("input")
@@ -270,16 +292,7 @@ class StampTaxFlow:
         if not template.is_file():
             raise ConfigError(f"印花税模板不存在：{template}")
 
-        company = self.get("公司")
-        if company is None or not str(company).strip() or re.search(r'[<>:"/\\|?*\x00-\x1f]', str(company)):
-            raise ConfigError("印花税配置.公司 必填且不能包含文件名非法字符")
-        company = str(company).strip()
-        # 会计期间未配置时按自然月（当月），文件名统一用 yyyymm。
-        period = f"{self.accounting_period():%Y%m}"
-        output_dir = Path(self.get("输出目录") or self.config.get_path("output"))
-        if not output_dir.is_absolute():
-            output_dir = self.config.get_path("output") / output_dir
-        destination = output_dir / f"印花税计税表 {company} {period}.xlsx"
+        destination = self.report_path()
         if destination.resolve() in (template.resolve(), Path(ledger_path).resolve()):
             raise ConfigError(f"输出文件不能与输入重合：{destination}")
         if destination.exists():
@@ -422,13 +435,17 @@ class StampTaxFlow:
         self.write_batch_number(path, batch)
         return batch
 
-    def run(self):
+    def run(self, generate=True, journal=True):
         self.context.set("stamp_tax_status", "running")
         try:
-            ledger_path = self.export_ledger()
-            path = self.create_template(ledger_path)
+            if generate:
+                ledger_path = self.export_ledger()
+                path = self.create_template(ledger_path)
+            else:
+                path = self.historical_report()
             try:
-                self.write_journal(path)
+                if journal:
+                    self.write_journal(path)
             finally:
                 self.close()
             self.context.set("stamp_tax_status", "completed")
