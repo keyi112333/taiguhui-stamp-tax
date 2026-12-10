@@ -8,12 +8,14 @@ Chrome 136 起，--remote-debugging-port / --remote-debugging-pipe 在默认数�
 about:blank、录制窗口不出现。把配置复制到非默认目录即可既保留登录态又能被控制。
 
 流程：
-1. 读取 Chrome 用户目录（参数 / 环境变量 / 默认值），确认 Chrome 已退出；
+1. 读取 Chrome 用户目录（参数 / 环境变量 / 默认值），确认 Chrome 已退出
+   （可加 --close-chrome 由脚本先关闭当前用户的 Chrome）；
 2. 复制 Local State 与指定配置（如 Default）到临时目录，忽略缓存与会话恢复文件；
-3. 用临时配置启动 Chrome，新开页面并打开目标网址；
+3. 用临时配置启动 Chrome，先取到 page，再用该 page 打开目标网址；
 4. page.pause() 打开 Playwright 录制窗口（Inspector），点击 Record 开始录制。
 
-说明：换机器时改 DEFAULT_EXECUTABLE / DEFAULT_PROFILE 两处即可，命令行参数优先。
+说明：换机器时改 DEFAULT_EXECUTABLE / DEFAULT_PROFILE 两处即可，命令行参数优先；
+record() 函数可直接传参调用，便于其他脚本复用。
 
 注意：Chrome 顶部“您使用的是不受支持的命令行标记: --no-sandbox”只是提示条，
 不是网址打不开的原因（以管理员权限运行时 Chrome 会显示该提示），不影响录制。
@@ -101,21 +103,62 @@ def resolve_profile(path: Path) -> tuple[Path, str | None]:
     return path, None
 
 
-def ensure_chrome_closed() -> None:
-    """录制需要复制配置，Chrome 运行时会锁住 Cookies 等文件，先提示退出。"""
-    pids = []
+def _current_username() -> str:
+    try:
+        import psutil
+        return psutil.Process(os.getpid()).username()
+    except Exception:
+        return ""
+
+
+def _chrome_processes() -> list:
+    """当前用户的 chrome.exe 进程列表（其他用户的进程不处理）。"""
     try:
         import psutil
     except ImportError:
-        psutil = None
-    if psutil is not None:
-        for proc in psutil.process_iter(["name", "pid"]):
-            if (proc.info.get("name") or "").lower() == "chrome.exe":
-                pids.append(proc.info.get("pid"))
+        return []
+    current = _current_username()
+    result = []
+    for proc in psutil.process_iter(["name", "username"]):
+        if (proc.info.get("name") or "").lower() != "chrome.exe":
+            continue
+        owner = proc.info.get("username") or ""
+        if current and owner and owner.lower() != current.lower():
+            continue
+        result.append(proc)
+    return result
+
+
+def close_chrome_processes() -> None:
+    """关闭当前用户的 Chrome 进程（--close-chrome），避免配置被占用、复制不完整。"""
+    targets = _chrome_processes()
+    if not targets:
+        return
+    print(f"正在关闭 {len(targets)} 个 Chrome 进程...")
+    for proc in targets:
+        try:
+            proc.terminate()
+        except Exception:
+            continue
+    try:
+        import psutil
+        _, alive = psutil.wait_procs(targets, timeout=5)
+        for proc in alive:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    except ImportError:
+        pass
+
+
+def ensure_chrome_closed() -> None:
+    """录制前需要 Chrome 退出：复制配置时 Cookies 等文件不能被占用。"""
+    pids = [proc.pid for proc in _chrome_processes()]
     if pids:
         raise SystemExit(
             f"检测到 Chrome 正在运行（PID：{', '.join(map(str, pids))}），"
-            "请完全退出 Chrome（含托盘/后台进程）后再运行。"
+            "请完全退出 Chrome 后再运行，或加 --close-chrome 由脚本自动关闭。"
         )
 
 
@@ -157,11 +200,19 @@ def pick_executable(explicit: str | None) -> Path | None:
     return default if default.is_file() else None
 
 
+def get_page(context) -> Page:
+    """获取浏览器已有页面：优先复用启动时的空白页，没有再新建，避免多余标签页。"""
+    for page in context.pages:
+        if not page.is_closed() and page.url in BLANK_URLS:
+            return page
+    return context.new_page()
+
+
 def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> Page:
-    """新开页面打开网址；先用 commit 确认导航提交，再尽力等待页面加载完成。"""
+    """先拿到 page，再用该 page 打开网址；commit 确认导航提交后尽力等待加载完成。"""
     last_error: Exception | None = None
     for attempt in range(attempts):
-        page = context.new_page()
+        page = get_page(context)
         try:
             page.goto(url, wait_until="commit", timeout=timeout_ms)
             try:
@@ -187,27 +238,27 @@ def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> P
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 操作")
-    parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
-    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或默认值")
-    parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
-    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel")
-    parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
-    args = parser.parse_args(argv)
+def record(url: str = DEFAULT_URL, user_data_dir: str | None = None,
+           executable_path: str | None = None, channel: str = "chrome",
+           timeout_ms: int = 60000, close_chrome: bool = False) -> int:
+    """启动带用户配置的 Chrome，用取到的 page 打开网址，然后进入 Inspector 录制。
 
-    user_data_dir = read_user_data_dir(args.user_data_dir)
-    user_data_dir, profile_dir = resolve_profile(user_data_dir)
+    参数可直接传入，便于被其他脚本调用；返回 0 表示正常结束。
+    """
+    data_dir = read_user_data_dir(user_data_dir)
+    data_dir, profile_dir = resolve_profile(data_dir)
+    if close_chrome:
+        close_chrome_processes()
     ensure_chrome_closed()
-    ensure_profile_free(user_data_dir)
-    print(f"用户目录：{user_data_dir}")
+    ensure_profile_free(data_dir)
+    print(f"用户目录：{data_dir}")
     print(f"配置目录：{profile_dir or '（未识别，按新建配置启动）'}")
-    print(f"录制网址：{args.url}")
+    print(f"录制网址：{url}")
 
     profile_copy = Path(tempfile.gettempdir()) / f"playwright-record-profile-{os.getpid()}"
     print(f"正在复制配置到临时目录（Chrome 136+ 不允许直接调试默认配置目录）：{profile_copy}")
     try:
-        copy_profile(user_data_dir, profile_dir, profile_copy)
+        copy_profile(data_dir, profile_dir, profile_copy)
     except OSError as exc:
         raise SystemExit(f"复制用户配置失败：{exc}\n请确认 Chrome 已完全退出后重试") from exc
 
@@ -220,14 +271,16 @@ def main(argv: list[str] | None = None) -> int:
             "headless": False,
             "no_viewport": True,
             "args": launch_args,
+            # 去掉 Playwright 默认的自动化标记与禁用扩展参数，尽量贴近人工打开的 Chrome
+            "ignore_default_args": ["--enable-automation", "--disable-extensions"],
         }
-        executable = pick_executable(args.executable_path)
+        executable = pick_executable(executable_path)
         if executable:
             launch_options["executable_path"] = str(executable)
             print(f"浏览器程序：{executable}")
         else:
-            launch_options["channel"] = args.channel
-            print(f"浏览器通道：{args.channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
+            launch_options["channel"] = channel
+            print(f"浏览器通道：{channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
 
         with sync_playwright() as p:
             try:
@@ -240,7 +293,15 @@ def main(argv: list[str] | None = None) -> int:
 
             print(f"浏览器已打开，当前标签页：{'、'.join(p.url for p in context.pages) or '无'}")
             try:
-                page = open_url(context, args.url, args.timeout)
+                cookie_count = len(context.cookies())
+                print(f"已加载 Cookies：{cookie_count} 条")
+                if cookie_count == 0:
+                    print("提示：未读取到 Cookies，登录态可能丢失。请确认 Chrome 已完全退出，"
+                          "且脚本与日常 Chrome 使用同一个 Windows 用户运行。")
+            except PlaywrightError:
+                pass
+            try:
+                page = open_url(context, url, timeout_ms)
                 print(f"已打开：{page.url}")
                 try:
                     print(f"页面标题：{page.title()}")
@@ -271,6 +332,26 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         shutil.rmtree(profile_copy, ignore_errors=True)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 操作")
+    parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
+    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或默认值")
+    parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
+    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel")
+    parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
+    parser.add_argument("--close-chrome", action="store_true",
+                        help="启动前自动关闭当前用户的 Chrome 进程（会丢失未保存的页面）")
+    args = parser.parse_args(argv)
+    return record(
+        url=args.url,
+        user_data_dir=args.user_data_dir,
+        executable_path=args.executable_path,
+        channel=args.channel,
+        timeout_ms=args.timeout,
+        close_chrome=args.close_chrome,
+    )
 
 
 if __name__ == "__main__":
