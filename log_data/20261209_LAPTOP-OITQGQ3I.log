@@ -1,0 +1,6 @@
+2026-12-09 18:32:08,849 - logger - INFO - PMS 数据已导入：C:\Users\杨可怡\AppData\Local\Temp\pms_test\baoq_export.xlsx（原始 56 行，费用类 40 行）
+2026-12-09 18:32:10,448 - logger - INFO - PMS 数据已导入：C:\Users\杨可怡\AppData\Local\Temp\pms_test\taiguhui_property_export.xlsx（原始 20 行，费用类 16 行）
+2026-12-09 18:32:41,239 - logger - INFO - PMS 数据已导入：C:\Users\杨可怡\AppData\Local\Temp\pms_test\baoq_export.xlsx（原始 56 行，费用类 40 行）
+2026-12-09 18:32:42,850 - logger - INFO - PMS 数据已导入：C:\Users\杨可怡\AppData\Local\Temp\pms_test\taiguhui_property_export.xlsx（原始 20 行，费用类 16 行）
+2026-12-09 18:32:51,440 - logger - WARNING - PMS费用类 标题重复，取第一列：PO编号
+2026-12-09 18:33:00,358 - logger - INFO - PMS 数据已导入：C:\Users\杨可怡\AppData\Local\Temp\pms_test\taiguhui_export.xlsx（原始 1292 行，费用类 900 行）
