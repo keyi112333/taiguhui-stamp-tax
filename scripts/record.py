@@ -2,13 +2,8 @@
 # -*- coding: utf-8 -*-
 """录制脚本：读取 Chrome 用户目录 -> 启动前清理 -> 复制完整配置 -> 启动 Chrome -> 打开网址 -> 开始录制。
 
-为什么要复制配置：
-Chrome 136 起，--remote-debugging-port / --remote-debugging-pipe 在默认数据目录
-（...\\User Data）下会被直接忽略，Playwright 无法连接浏览器，表现为浏览器停在
-about:blank。复制到非默认目录后可正常调试，同时保留登录态。
-
 流程：
-1. 读取 Chrome 用户目录（参数 / 环境变量 / 默认值）；
+1. 用户目录和浏览器 exe 直接用参数或顶部常量传入，不再自动探测；
 2. 启动前清理：可加 --close-chrome 关闭当前用户的 Chrome，并删除残留的 Singleton* 锁文件；
 3. 完整复制 Local State + 配置目录（Cookies、Local Storage、Session Storage、IndexedDB、
    Login Data、扩展数据等全部保留，仅跳过锁文件、会话恢复文件和纯缓存），并检查登录数据；
@@ -68,28 +63,12 @@ LOGIN_ITEMS = {
 
 
 def read_user_data_dir(explicit: str | None) -> Path:
-    """读取 Chrome 用户目录：参数 -> 环境变量 -> 默认资料路径 -> 系统默认位置。"""
-    candidates = []
-    if explicit:
-        candidates.append(Path(explicit))
-    env_value = os.environ.get("CHROME_USER_DATA")
-    if env_value:
-        candidates.append(Path(env_value))
-    candidates.append(DEFAULT_PROFILE)
-    local_appdata = os.environ.get("LOCALAPPDATA")
-    if local_appdata:
-        candidates.append(Path(local_appdata) / "Google" / "Chrome" / "User Data")
-
-    tried = []
-    for candidate in candidates:
-        path = candidate.expanduser().resolve()
-        tried.append(str(path))
-        if path.is_dir():
-            return path
-    raise SystemExit(
-        "未找到 Chrome 用户目录，请用 --user-data-dir 或 CHROME_USER_DATA 指定。\n"
-        f"已尝试：{', '.join(tried) or '（无候选路径）'}"
-    )
+    """直接使用传入的用户目录；未传时用 DEFAULT_PROFILE。"""
+    path = Path(explicit) if explicit else DEFAULT_PROFILE
+    path = path.expanduser()
+    if not path.is_dir():
+        raise SystemExit(f"Chrome 用户目录不存在：{path}\n请用 --user-data-dir 指定")
+    return path.resolve()
 
 
 def resolve_profile(path: Path) -> tuple[Path, str | None]:
@@ -227,15 +206,13 @@ def report_login_data(profile_copy: Path, profile_dir: str | None) -> None:
         print("警告：副本中未找到 Cookies，确认是否登录成功；若源目录本身没有，请先正常登录一次。")
 
 
-def pick_executable(explicit: str | None) -> Path | None:
-    """选择浏览器程序：参数优先，其次默认路径；都不存在时返回 None（改用 channel）。"""
-    if explicit:
-        executable = Path(explicit).expanduser().resolve()
-        if not executable.is_file():
-            raise SystemExit(f"浏览器可执行文件不存在：{executable}")
-        return executable
-    default = DEFAULT_EXECUTABLE.expanduser()
-    return default if default.is_file() else None
+def pick_executable(explicit: str | None) -> Path:
+    """直接使用传入的浏览器程序；未传时用 DEFAULT_EXECUTABLE。"""
+    path = Path(explicit) if explicit else DEFAULT_EXECUTABLE
+    path = path.expanduser()
+    if not path.is_file():
+        raise SystemExit(f"浏览器可执行文件不存在：{path}\n请用 --executable-path 指定")
+    return path.resolve()
 
 
 def get_page(context) -> Page:
@@ -277,8 +254,8 @@ def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> P
 
 
 def record(url: str = DEFAULT_URL, user_data_dir: str | None = None,
-           executable_path: str | None = None, channel: str = "chrome",
-           timeout_ms: int = 60000, close_chrome: bool = False) -> int:
+           executable_path: str | None = None, timeout_ms: int = 60000,
+           close_chrome: bool = False) -> int:
     """启动带用户配置的 Chrome，用取到的 page 打开网址，然后进入 Inspector 录制。
 
     参数可直接传入，便于被其他脚本调用；返回 0 表示正常结束。
@@ -316,12 +293,8 @@ def record(url: str = DEFAULT_URL, user_data_dir: str | None = None,
             "ignore_default_args": ["--enable-automation", "--disable-extensions"],
         }
         executable = pick_executable(executable_path)
-        if executable:
-            launch_options["executable_path"] = str(executable)
-            print(f"浏览器程序：{executable}")
-        else:
-            launch_options["channel"] = channel
-            print(f"浏览器通道：{channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
+        launch_options["executable_path"] = str(executable)
+        print(f"浏览器程序：{executable}")
 
         with sync_playwright() as p:
             try:
@@ -378,9 +351,8 @@ def record(url: str = DEFAULT_URL, user_data_dir: str | None = None,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 操作")
     parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
-    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或默认值")
-    parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
-    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel")
+    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则用脚本顶部 DEFAULT_PROFILE")
+    parser.add_argument("--executable-path", help="浏览器可执行文件路径；不填则用脚本顶部 DEFAULT_EXECUTABLE")
     parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
     parser.add_argument("--close-chrome", action="store_true",
                         help="启动前自动关闭当前用户的 Chrome 进程（会丢失未保存的页面）")
@@ -389,7 +361,6 @@ def main(argv: list[str] | None = None) -> int:
         url=args.url,
         user_data_dir=args.user_data_dir,
         executable_path=args.executable_path,
-        channel=args.channel,
         timeout_ms=args.timeout,
         close_chrome=args.close_chrome,
     )
