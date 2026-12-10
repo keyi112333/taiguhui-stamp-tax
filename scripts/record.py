@@ -1,30 +1,36 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""录制脚本：读取 Chrome 用户目录 -> 用该目录启动 Chrome -> 打开网址 -> 录制操作。
+"""录制脚本：读取 Chrome 用户目录 -> 用该目录启动 Chrome -> 获取页面 -> 打开网址 -> 开始录制。
 
-录制由 playwright codegen 完成，用户在浏览器里的点击、输入会实时生成
-Playwright Python 代码，退出录制后保存到 -o 指定的文件。
+流程：
+1. 读取 Chrome 用户目录（参数 / 环境变量 / 系统默认位置），并检查目录是否被占用；
+2. 用该目录启动带登录态的 Chrome；
+3. 先拿到浏览器里的页面对象，再由页面打开目标网址（避免会话恢复把目标页替换/关闭导致网址打不开）；
+4. 调用 page.pause() 打开 Playwright Inspector，点击 Record 即可录制操作生成代码。
+
+注意：Chrome 顶部“您使用的是不受支持的命令行标记: --no-sandbox”只是提示条，
+不是网址打不开的原因（以管理员权限运行时 Chrome 会显示该提示），不影响录制。
 
 用法示例：
     python scripts/record.py
-    python scripts/record.py https://pmp.swireproperties.com.cn/ -o scripts/record_demo.py
+    python scripts/record.py https://pmp.swireproperties.com.cn/
     python scripts/record.py --user-data-dir "C:/Users/xxx/AppData/Local/Google/Chrome/User Data"
-
-用户目录读取顺序：--user-data-dir 参数 -> CHROME_USER_DATA 环境变量 -> 系统默认 Chrome 目录。
 """
 from __future__ import annotations
 
 import argparse
 import os
-import subprocess
-import sys
+import time
 from pathlib import Path
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page, sync_playwright
 
 # 项目根目录（scripts 的上一级），相对路径都按项目根目录解析
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_URL = "https://pmp.swireproperties.com.cn/"
-DEFAULT_OUTPUT = "scripts/record_demo.py"
 LOCK_FILES = ("SingletonLock", "SingletonCookie", "SingletonSocket")
+BLANK_URLS = ("about:blank", "chrome://newtab/", "chrome://new-tab-page/")
 
 
 def read_user_data_dir(explicit: str | None) -> Path:
@@ -62,52 +68,79 @@ def ensure_profile_free(user_data_dir: Path) -> None:
         )
 
 
-def build_command(args: argparse.Namespace, user_data_dir: Path, output: Path) -> list[str]:
-    """组装 playwright codegen 录制命令。"""
-    return [
-        sys.executable, "-m", "playwright", "codegen",
-        "--channel", args.channel,
-        "--user-data-dir", str(user_data_dir),
-        "--target", args.target,
-        "-o", str(output),
-        args.url,
-    ]
+def pick_page(context) -> Page:
+    """获取浏览器中可用的页面：优先复用空白页，不抢占用户恢复出来的标签页。"""
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        for page in context.pages:
+            if page.url in BLANK_URLS:
+                return page
+        if context.pages:
+            break
+        time.sleep(0.2)
+    return context.new_page()
+
+
+def open_url(context, url: str, timeout_ms: int = 60000) -> Page:
+    """拿到页面后再打开网址；页面被会话恢复关闭时重新取页重试。"""
+    last_error: Exception | None = None
+    for attempt in range(2):
+        page = pick_page(context)
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            page.bring_to_front()
+            return page
+        except PlaywrightError as exc:
+            last_error = exc
+            print(f"打开网址失败（第 {attempt + 1} 次）：{exc}")
+    raise SystemExit(f"打开网址失败：{url}\n{last_error}")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 脚本")
+    parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 操作")
     parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
-    parser.add_argument("-o", "--output", default=DEFAULT_OUTPUT,
-                        help=f"录制生成的脚本路径（相对项目根目录），默认 {DEFAULT_OUTPUT}")
     parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或系统默认位置")
     parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
-    parser.add_argument("--target", default="python", help="生成代码语言，默认 python")
-    parser.add_argument("--dry-run", action="store_true", help="只打印命令不启动浏览器，便于检查路径")
+    parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
     args = parser.parse_args(argv)
 
     user_data_dir = read_user_data_dir(args.user_data_dir)
-    output = Path(args.output)
-    if not output.is_absolute():
-        output = PROJECT_ROOT / output
-    output.parent.mkdir(parents=True, exist_ok=True)
-
     ensure_profile_free(user_data_dir)
-
-    command = build_command(args, user_data_dir, output)
     print(f"用户目录：{user_data_dir}")
     print(f"录制网址：{args.url}")
-    print(f"输出脚本：{output}")
-    if args.dry_run:
-        print("命令：" + subprocess.list2cmdline(command))
-        return 0
 
-    print("正在启动录制，浏览器中操作即可生成代码；关闭浏览器或停止命令结束录制。")
-    try:
-        return subprocess.run(command).returncode
-    except KeyboardInterrupt:
-        print("已停止录制。")
-        return 130
+    with sync_playwright() as p:
+        try:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=str(user_data_dir),
+                channel=args.channel,
+                headless=False,
+                no_viewport=True,
+                args=["--start-maximized"],
+            )
+        except PlaywrightError as exc:
+            raise SystemExit(f"启动 Chrome 失败：{exc}") from exc
+
+        try:
+            page = open_url(context, args.url, args.timeout)
+            print(f"已打开：{page.url}")
+            try:
+                print(f"页面标题：{page.title()}")
+            except PlaywrightError:
+                pass
+            print("Inspector 已打开：点击 Record 开始录制，操作会生成 Playwright 代码（可复制）；"
+                  "完成后关闭 Inspector/浏览器结束。")
+            try:
+                page.pause()
+            except PlaywrightError as exc:
+                print(f"录制结束：{exc}")
+        finally:
+            try:
+                context.close()
+            except PlaywrightError:
+                pass
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
