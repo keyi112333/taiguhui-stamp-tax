@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""录制脚本：读取 Chrome 用户目录 -> 用该目录启动 Chrome -> 获取页面 -> 打开网址 -> 开始录制。
+"""录制脚本：读取 Chrome 用户目录 -> 复制配置到临时目录 -> 启动 Chrome -> 打开网址 -> 开始录制。
+
+为什么要复制配置：
+Chrome 136 起，--remote-debugging-port / --remote-debugging-pipe 在默认数据目录
+（...\\User Data）下会被直接忽略，Playwright 无法连接浏览器，表现为浏览器停在
+about:blank、录制窗口不出现。把配置复制到非默认目录即可既保留登录态又能被控制。
 
 流程：
-1. 读取 Chrome 用户目录（参数 / 环境变量 / 系统默认位置），并检查目录是否被占用；
-2. 用该目录启动带登录态的 Chrome；
-3. 浏览器启动后新开一个页面，再由该页面打开目标网址
-   （不复用会话恢复出来的空白页，避免页面被 Chrome 会话恢复替换，最终停在 about:blank）；
-4. 调用 page.pause() 打开 Playwright Inspector，点击 Record 即可录制操作生成代码。
+1. 读取 Chrome 用户目录（参数 / 环境变量 / 默认值），确认 Chrome 已退出；
+2. 复制 Local State 与指定配置（如 Default）到临时目录，忽略缓存与会话恢复文件；
+3. 用临时配置启动 Chrome，新开页面并打开目标网址；
+4. page.pause() 打开 Playwright 录制窗口（Inspector），点击 Record 开始录制。
 
-说明：默认使用下方 DEFAULT_EXECUTABLE 与 DEFAULT_PROFILE（换机器时改这两处即可），
-命令行 --executable-path / --user-data-dir 优先于默认值。
+说明：换机器时改 DEFAULT_EXECUTABLE / DEFAULT_PROFILE 两处即可，命令行参数优先。
 
 注意：Chrome 顶部“您使用的是不受支持的命令行标记: --no-sandbox”只是提示条，
 不是网址打不开的原因（以管理员权限运行时 Chrome 会显示该提示），不影响录制。
@@ -23,7 +26,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -38,6 +44,14 @@ DEFAULT_EXECUTABLE = Path(r"C:\Program Files\Google\Chrome\Application\chrome.ex
 DEFAULT_PROFILE = Path(r"C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default")
 LOCK_FILES = ("SingletonLock", "SingletonCookie", "SingletonSocket")
 BLANK_URLS = ("about:blank", "chrome://newtab/", "chrome://new-tab-page/")
+# 复制配置时跳过：缓存、崩溃信息、锁文件、会话恢复文件（避免再次停在 about:blank）
+COPY_IGNORE = (
+    "Cache", "Code Cache", "GPUCache", "Media Cache", "DawnCache", "DawnGraphiteCache",
+    "GrShaderCache", "ShaderCache", "GraphiteDawnCache", "CacheStorage", "ScriptCache",
+    "Service Worker", "Crashpad", "BrowserMetrics", "component_crx_cache",
+    "extension_crx_cache", "SingletonLock", "SingletonCookie", "SingletonSocket",
+    "Current Session", "Current Tabs", "Last Session", "Last Tabs", "LOCK", "LOG", "LOG.old",
+)
 
 
 def read_user_data_dir(explicit: str | None) -> Path:
@@ -66,13 +80,70 @@ def read_user_data_dir(explicit: str | None) -> Path:
 
 
 def resolve_profile(path: Path) -> tuple[Path, str | None]:
-    """用户目录若指向 User Data\\Default 这类配置目录，则上溯到 User Data 并返回配置名。
+    """解析出 User Data 根目录和配置名（如 Default）。
 
-    Playwright 的 user_data_dir 要求是 User Data 根目录，直接传 Default 子目录会另建配置。
+    传入 User Data\\Default 时上溯到 User Data；传入 User Data 根目录时，
+    按 Local State 里的 last_used 或 Default 目录确定配置。
     """
     if path.name.lower() == "default" and (path.parent / "Local State").is_file():
         return path.parent, path.name
+    local_state = path / "Local State"
+    if local_state.is_file():
+        try:
+            data = json.loads(local_state.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        last_used = (data.get("profile") or {}).get("last_used")
+        if last_used and (path / last_used).is_dir():
+            return path, last_used
+    if (path / "Default").is_dir():
+        return path, "Default"
     return path, None
+
+
+def ensure_chrome_closed() -> None:
+    """录制需要复制配置，Chrome 运行时会锁住 Cookies 等文件，先提示退出。"""
+    pids = []
+    try:
+        import psutil
+    except ImportError:
+        psutil = None
+    if psutil is not None:
+        for proc in psutil.process_iter(["name", "pid"]):
+            if (proc.info.get("name") or "").lower() == "chrome.exe":
+                pids.append(proc.info.get("pid"))
+    if pids:
+        raise SystemExit(
+            f"检测到 Chrome 正在运行（PID：{', '.join(map(str, pids))}），"
+            "请完全退出 Chrome（含托盘/后台进程）后再运行。"
+        )
+
+
+def ensure_profile_free(user_data_dir: Path) -> None:
+    """兜底检查：目录里残留锁文件说明仍有进程占用。"""
+    locked = [name for name in LOCK_FILES if (user_data_dir / name).exists()]
+    if locked:
+        raise SystemExit(
+            f"用户目录被占用（存在 {', '.join(locked)}）：{user_data_dir}\n"
+            "请先完全退出 Chrome 后重试；若 Chrome 已退出仍是该提示，可删除上述 Singleton* 文件。"
+        )
+
+
+def copy_profile(user_data_dir: Path, profile_dir: str | None, destination: Path) -> None:
+    """复制 Local State 与指定配置到非默认目录，跳过缓存和会话恢复文件。"""
+    destination.mkdir(parents=True, exist_ok=False)
+    local_state = user_data_dir / "Local State"
+    if local_state.is_file():
+        shutil.copy2(local_state, destination / "Local State")
+    if profile_dir:
+        source = user_data_dir / profile_dir
+        if not source.is_dir():
+            raise SystemExit(f"配置目录不存在：{source}")
+        shutil.copytree(
+            source,
+            destination / profile_dir,
+            ignore=shutil.ignore_patterns(*COPY_IGNORE),
+        )
 
 
 def pick_executable(explicit: str | None) -> Path | None:
@@ -86,23 +157,8 @@ def pick_executable(explicit: str | None) -> Path | None:
     return default if default.is_file() else None
 
 
-def ensure_profile_free(user_data_dir: Path) -> None:
-    """Chrome 正在使用该目录时无法再启动，先提示关闭。"""
-    locked = [name for name in LOCK_FILES if (user_data_dir / name).exists()]
-    if locked:
-        raise SystemExit(
-            f"用户目录被占用（存在 {', '.join(locked)}）：{user_data_dir}\n"
-            "请先完全退出 Chrome（含托盘/后台进程）后重试；"
-            "若 Chrome 已退出仍是该提示，可删除上述 Singleton* 文件。"
-        )
-
-
 def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> Page:
-    """新开页面打开网址；页面若被会话恢复替换/关闭，则重建页面重试。
-
-    先用 wait_until="commit" 确认导航已提交，再尽力等待 domcontentloaded，
-    避免内网页面个别资源加载慢导致整体超时而误判失败。
-    """
+    """新开页面打开网址；先用 commit 确认导航提交，再尽力等待页面加载完成。"""
     last_error: Exception | None = None
     for attempt in range(attempts):
         page = context.new_page()
@@ -134,78 +190,86 @@ def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> P
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="用 Chrome 用户目录打开网址并录制 Playwright 操作")
     parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
-    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或系统默认位置")
+    parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或默认值")
     parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
-    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel，"
-                                                  "适用于便携版 Chrome / Edge 等非标准安装")
+    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel")
     parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
     args = parser.parse_args(argv)
 
     user_data_dir = read_user_data_dir(args.user_data_dir)
     user_data_dir, profile_dir = resolve_profile(user_data_dir)
+    ensure_chrome_closed()
     ensure_profile_free(user_data_dir)
     print(f"用户目录：{user_data_dir}")
-    if profile_dir:
-        print(f"配置目录：{profile_dir}")
+    print(f"配置目录：{profile_dir or '（未识别，按新建配置启动）'}")
     print(f"录制网址：{args.url}")
 
-    launch_args = ["--start-maximized"]
-    if profile_dir:
-        launch_args.append(f"--profile-directory={profile_dir}")
-    launch_options = {
-        "user_data_dir": str(user_data_dir),
-        "headless": False,
-        "no_viewport": True,
-        "args": launch_args,
-    }
-    executable = pick_executable(args.executable_path)
-    if executable:
-        launch_options["executable_path"] = str(executable)
-        print(f"浏览器程序：{executable}")
-    else:
-        launch_options["channel"] = args.channel
-        print(f"浏览器通道：{args.channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
+    profile_copy = Path(tempfile.gettempdir()) / f"playwright-record-profile-{os.getpid()}"
+    print(f"正在复制配置到临时目录（Chrome 136+ 不允许直接调试默认配置目录）：{profile_copy}")
+    try:
+        copy_profile(user_data_dir, profile_dir, profile_copy)
+    except OSError as exc:
+        raise SystemExit(f"复制用户配置失败：{exc}\n请确认 Chrome 已完全退出后重试") from exc
 
-    with sync_playwright() as p:
-        try:
-            context = p.chromium.launch_persistent_context(**launch_options)
-        except PlaywrightError as exc:
-            raise SystemExit(
-                f"启动浏览器失败：{exc}\n"
-                "请确认已安装 Chrome（或可用 --executable-path 指定 chrome.exe / msedge.exe 的完整路径）"
-            ) from exc
+    try:
+        launch_args = ["--start-maximized"]
+        if profile_dir:
+            launch_args.append(f"--profile-directory={profile_dir}")
+        launch_options = {
+            "user_data_dir": str(profile_copy),
+            "headless": False,
+            "no_viewport": True,
+            "args": launch_args,
+        }
+        executable = pick_executable(args.executable_path)
+        if executable:
+            launch_options["executable_path"] = str(executable)
+            print(f"浏览器程序：{executable}")
+        else:
+            launch_options["channel"] = args.channel
+            print(f"浏览器通道：{args.channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
 
-        print(f"浏览器已打开，当前标签页：{'、'.join(p.url for p in context.pages) or '无'}")
-        try:
-            page = open_url(context, args.url, args.timeout)
-            print(f"已打开：{page.url}")
+        with sync_playwright() as p:
             try:
-                print(f"页面标题：{page.title()}")
-            except PlaywrightError:
-                pass
-        except PlaywrightError as exc:
-            # 打不开网址也继续进入录制，方便手动打开页面并取证（控制台已打印具体错误）
-            print(exc)
-            print("自动打开网址失败：浏览器保持打开，请在窗口里手动打开该网址，录制窗口仍会弹出。")
-            page = next((item for item in context.pages if item.url not in BLANK_URLS), None)
-            if page is None:
-                page = context.pages[0] if context.pages else context.new_page()
-            try:
-                page.bring_to_front()
-            except PlaywrightError:
-                page = context.new_page()
+                context = p.chromium.launch_persistent_context(**launch_options)
+            except PlaywrightError as exc:
+                raise SystemExit(
+                    f"启动浏览器失败：{exc}\n"
+                    "请确认 Chrome 已退出，或用 --executable-path 指定 chrome.exe 的完整路径"
+                ) from exc
 
-        print("正在打开 Playwright 录制窗口（Inspector，可能在其他窗口/任务栏）："
-              "点击 Record 开始录制，操作会生成 Playwright 代码；完成后关闭窗口结束。")
-        try:
-            page.pause()
-        except PlaywrightError as exc:
-            print(f"录制结束：{exc}")
-        finally:
+            print(f"浏览器已打开，当前标签页：{'、'.join(p.url for p in context.pages) or '无'}")
             try:
-                context.close()
-            except PlaywrightError:
-                pass
+                page = open_url(context, args.url, args.timeout)
+                print(f"已打开：{page.url}")
+                try:
+                    print(f"页面标题：{page.title()}")
+                except PlaywrightError:
+                    pass
+            except PlaywrightError as exc:
+                print(exc)
+                print("自动打开网址失败：浏览器保持打开，请在窗口里手动打开该网址，录制窗口仍会弹出。")
+                page = next((item for item in context.pages if item.url not in BLANK_URLS), None)
+                if page is None:
+                    page = context.pages[0] if context.pages else context.new_page()
+                try:
+                    page.bring_to_front()
+                except PlaywrightError:
+                    page = context.new_page()
+
+            print("正在打开 Playwright 录制窗口（Inspector，可能在其他窗口/任务栏）："
+                  "点击 Record 开始录制，操作会生成 Playwright 代码；完成后关闭窗口结束。")
+            try:
+                page.pause()
+            except PlaywrightError as exc:
+                print(f"录制结束：{exc}")
+            finally:
+                try:
+                    context.close()
+                except PlaywrightError:
+                    pass
+    finally:
+        shutil.rmtree(profile_copy, ignore_errors=True)
     return 0
 
 
