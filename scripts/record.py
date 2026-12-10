@@ -98,12 +98,20 @@ def ensure_profile_free(user_data_dir: Path) -> None:
 
 
 def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> Page:
-    """新开页面打开网址；页面若被会话恢复替换/关闭，则重建页面重试。"""
+    """新开页面打开网址；页面若被会话恢复替换/关闭，则重建页面重试。
+
+    先用 wait_until="commit" 确认导航已提交，再尽力等待 domcontentloaded，
+    避免内网页面个别资源加载慢导致整体超时而误判失败。
+    """
     last_error: Exception | None = None
     for attempt in range(attempts):
         page = context.new_page()
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            page.goto(url, wait_until="commit", timeout=timeout_ms)
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=timeout_ms)
+            except PlaywrightError:
+                pass
             page.bring_to_front()
             if page.url in BLANK_URLS:
                 raise PlaywrightError(f"导航后仍是空白页：{page.url}")
@@ -116,11 +124,10 @@ def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> P
             except PlaywrightError:
                 pass
     pages = "、".join(p.url for p in context.pages) or "无"
-    raise SystemExit(
+    raise PlaywrightError(
         f"打开网址失败：{url}\n"
         f"最后一次错误：{last_error}\n"
-        f"当前已打开页面：{pages}\n"
-        "请确认网址可访问（内网地址需在公司网络/VPN 下），或用 --timeout 增大超时时间。"
+        f"当前已打开页面：{pages}"
     )
 
 
@@ -168,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                 "请确认已安装 Chrome（或可用 --executable-path 指定 chrome.exe / msedge.exe 的完整路径）"
             ) from exc
 
+        print(f"浏览器已打开，当前标签页：{'、'.join(p.url for p in context.pages) or '无'}")
         try:
             page = open_url(context, args.url, args.timeout)
             print(f"已打开：{page.url}")
@@ -175,12 +183,24 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"页面标题：{page.title()}")
             except PlaywrightError:
                 pass
-            print("Inspector 已打开：点击 Record 开始录制，操作会生成 Playwright 代码（可复制）；"
-                  "完成后关闭 Inspector/浏览器结束。")
+        except PlaywrightError as exc:
+            # 打不开网址也继续进入录制，方便手动打开页面并取证（控制台已打印具体错误）
+            print(exc)
+            print("自动打开网址失败：浏览器保持打开，请在窗口里手动打开该网址，录制窗口仍会弹出。")
+            page = next((item for item in context.pages if item.url not in BLANK_URLS), None)
+            if page is None:
+                page = context.pages[0] if context.pages else context.new_page()
             try:
-                page.pause()
-            except PlaywrightError as exc:
-                print(f"录制结束：{exc}")
+                page.bring_to_front()
+            except PlaywrightError:
+                page = context.new_page()
+
+        print("正在打开 Playwright 录制窗口（Inspector，可能在其他窗口/任务栏）："
+              "点击 Record 开始录制，操作会生成 Playwright 代码；完成后关闭窗口结束。")
+        try:
+            page.pause()
+        except PlaywrightError as exc:
+            print(f"录制结束：{exc}")
         finally:
             try:
                 context.close()
