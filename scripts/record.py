@@ -5,8 +5,12 @@
 流程：
 1. 读取 Chrome 用户目录（参数 / 环境变量 / 系统默认位置），并检查目录是否被占用；
 2. 用该目录启动带登录态的 Chrome；
-3. 先拿到浏览器里的页面对象，再由页面打开目标网址（避免会话恢复把目标页替换/关闭导致网址打不开）；
+3. 浏览器启动后新开一个页面，再由该页面打开目标网址
+   （不复用会话恢复出来的空白页，避免页面被 Chrome 会话恢复替换，最终停在 about:blank）；
 4. 调用 page.pause() 打开 Playwright Inspector，点击 Record 即可录制操作生成代码。
+
+说明：默认使用下方 DEFAULT_EXECUTABLE 与 DEFAULT_PROFILE（换机器时改这两处即可），
+命令行 --executable-path / --user-data-dir 优先于默认值。
 
 注意：Chrome 顶部“您使用的是不受支持的命令行标记: --no-sandbox”只是提示条，
 不是网址打不开的原因（以管理员权限运行时 Chrome 会显示该提示），不影响录制。
@@ -20,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import time
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -29,18 +32,23 @@ from playwright.sync_api import Page, sync_playwright
 # 项目根目录（scripts 的上一级），相对路径都按项目根目录解析
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_URL = "https://pmp.swireproperties.com.cn/"
+# 默认浏览器程序路径
+DEFAULT_EXECUTABLE = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+# 默认资料（配置）路径；指向 User Data\Default 时会自动上溯到 User Data 并指定该配置
+DEFAULT_PROFILE = Path(r"C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default")
 LOCK_FILES = ("SingletonLock", "SingletonCookie", "SingletonSocket")
 BLANK_URLS = ("about:blank", "chrome://newtab/", "chrome://new-tab-page/")
 
 
 def read_user_data_dir(explicit: str | None) -> Path:
-    """读取 Chrome 用户目录，按参数、环境变量、系统默认位置的顺序查找。"""
+    """读取 Chrome 用户目录：参数 -> 环境变量 -> 默认资料路径 -> 系统默认位置。"""
     candidates = []
     if explicit:
         candidates.append(Path(explicit))
     env_value = os.environ.get("CHROME_USER_DATA")
     if env_value:
         candidates.append(Path(env_value))
+    candidates.append(DEFAULT_PROFILE)
     local_appdata = os.environ.get("LOCALAPPDATA")
     if local_appdata:
         candidates.append(Path(local_appdata) / "Google" / "Chrome" / "User Data")
@@ -57,6 +65,27 @@ def read_user_data_dir(explicit: str | None) -> Path:
     )
 
 
+def resolve_profile(path: Path) -> tuple[Path, str | None]:
+    """用户目录若指向 User Data\\Default 这类配置目录，则上溯到 User Data 并返回配置名。
+
+    Playwright 的 user_data_dir 要求是 User Data 根目录，直接传 Default 子目录会另建配置。
+    """
+    if path.name.lower() == "default" and (path.parent / "Local State").is_file():
+        return path.parent, path.name
+    return path, None
+
+
+def pick_executable(explicit: str | None) -> Path | None:
+    """选择浏览器程序：参数优先，其次默认路径；都不存在时返回 None（改用 channel）。"""
+    if explicit:
+        executable = Path(explicit).expanduser().resolve()
+        if not executable.is_file():
+            raise SystemExit(f"浏览器可执行文件不存在：{executable}")
+        return executable
+    default = DEFAULT_EXECUTABLE.expanduser()
+    return default if default.is_file() else None
+
+
 def ensure_profile_free(user_data_dir: Path) -> None:
     """Chrome 正在使用该目录时无法再启动，先提示关闭。"""
     locked = [name for name in LOCK_FILES if (user_data_dir / name).exists()]
@@ -68,32 +97,31 @@ def ensure_profile_free(user_data_dir: Path) -> None:
         )
 
 
-def pick_page(context) -> Page:
-    """获取浏览器中可用的页面：优先复用空白页，不抢占用户恢复出来的标签页。"""
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        for page in context.pages:
-            if page.url in BLANK_URLS:
-                return page
-        if context.pages:
-            break
-        time.sleep(0.2)
-    return context.new_page()
-
-
-def open_url(context, url: str, timeout_ms: int = 60000) -> Page:
-    """拿到页面后再打开网址；页面被会话恢复关闭时重新取页重试。"""
+def open_url(context, url: str, timeout_ms: int = 60000, attempts: int = 2) -> Page:
+    """新开页面打开网址；页面若被会话恢复替换/关闭，则重建页面重试。"""
     last_error: Exception | None = None
-    for attempt in range(2):
-        page = pick_page(context)
+    for attempt in range(attempts):
+        page = context.new_page()
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
             page.bring_to_front()
+            if page.url in BLANK_URLS:
+                raise PlaywrightError(f"导航后仍是空白页：{page.url}")
             return page
         except PlaywrightError as exc:
             last_error = exc
-            print(f"打开网址失败（第 {attempt + 1} 次）：{exc}")
-    raise SystemExit(f"打开网址失败：{url}\n{last_error}")
+            print(f"打开网址失败（第 {attempt + 1}/{attempts} 次）：{str(exc).splitlines()[0]}")
+            try:
+                page.close()
+            except PlaywrightError:
+                pass
+    pages = "、".join(p.url for p in context.pages) or "无"
+    raise SystemExit(
+        f"打开网址失败：{url}\n"
+        f"最后一次错误：{last_error}\n"
+        f"当前已打开页面：{pages}\n"
+        "请确认网址可访问（内网地址需在公司网络/VPN 下），或用 --timeout 增大超时时间。"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,25 +129,44 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("url", nargs="?", default=DEFAULT_URL, help=f"要打开并录制的网址，默认 {DEFAULT_URL}")
     parser.add_argument("--user-data-dir", help="Chrome 用户目录；不填则读环境变量 CHROME_USER_DATA 或系统默认位置")
     parser.add_argument("--channel", default="chrome", help="浏览器通道，默认 chrome（本机安装的 Chrome）")
+    parser.add_argument("--executable-path", help="浏览器可执行文件路径；指定后不再使用 --channel，"
+                                                  "适用于便携版 Chrome / Edge 等非标准安装")
     parser.add_argument("--timeout", type=int, default=60000, help="打开网址的超时毫秒数，默认 60000")
     args = parser.parse_args(argv)
 
     user_data_dir = read_user_data_dir(args.user_data_dir)
+    user_data_dir, profile_dir = resolve_profile(user_data_dir)
     ensure_profile_free(user_data_dir)
     print(f"用户目录：{user_data_dir}")
+    if profile_dir:
+        print(f"配置目录：{profile_dir}")
     print(f"录制网址：{args.url}")
+
+    launch_args = ["--start-maximized"]
+    if profile_dir:
+        launch_args.append(f"--profile-directory={profile_dir}")
+    launch_options = {
+        "user_data_dir": str(user_data_dir),
+        "headless": False,
+        "no_viewport": True,
+        "args": launch_args,
+    }
+    executable = pick_executable(args.executable_path)
+    if executable:
+        launch_options["executable_path"] = str(executable)
+        print(f"浏览器程序：{executable}")
+    else:
+        launch_options["channel"] = args.channel
+        print(f"浏览器通道：{args.channel}（默认程序路径不存在，按已安装的 Chrome 启动）")
 
     with sync_playwright() as p:
         try:
-            context = p.chromium.launch_persistent_context(
-                user_data_dir=str(user_data_dir),
-                channel=args.channel,
-                headless=False,
-                no_viewport=True,
-                args=["--start-maximized"],
-            )
+            context = p.chromium.launch_persistent_context(**launch_options)
         except PlaywrightError as exc:
-            raise SystemExit(f"启动 Chrome 失败：{exc}") from exc
+            raise SystemExit(
+                f"启动浏览器失败：{exc}\n"
+                "请确认已安装 Chrome（或可用 --executable-path 指定 chrome.exe / msedge.exe 的完整路径）"
+            ) from exc
 
         try:
             page = open_url(context, args.url, args.timeout)
