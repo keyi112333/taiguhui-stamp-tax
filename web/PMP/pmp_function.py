@@ -19,6 +19,8 @@ COST_CENTER_FIELD = "成本中心arrow_drop_down"
 STATUS_FIELD = "采购订单状态arrow_drop_down"
 REPORT_MENU_SEARCH = "#q-portal--menu--2"
 REFRESH_SELECTOR = ".btn-refresh > .svg-icon"
+POPUP_SELECTOR = "[id^='q-portal--menu--'], [role='menu']"
+RESET_TEXT = "重置"
 DIALOG_CLOSE_SELECTOR = ".body-section > .title-section > .btn-close > .svg-icon"
 REPORT_ROW_KEY = "Purchase Order Commitment"
 REPORT_FILE_PATTERN = re.compile(r"Purchase Order Commitment Report.*?\.xlsx", re.I)
@@ -86,63 +88,112 @@ def _open_report_form(page, timeout):
     field.wait_for(state="visible", timeout=timeout)
 
 
-def _visible_menu(page):
-    """当前展开的下拉菜单：带搜索框的 q-portal 菜单，取最后一个可见的。"""
-    menus = page.locator("[id^='q-portal--menu--']").filter(has=page.get_by_placeholder("搜索"))
+def _visible_popup(page):
+    """当前展开的下拉弹层：可见且内部含“重置”的菜单，取最后一个。"""
+    popups = page.locator(POPUP_SELECTOR)
     found = None
-    for index in range(menus.count()):
-        menu = menus.nth(index)
+    for index in range(popups.count()):
+        popup = popups.nth(index)
         try:
-            if menu.is_visible():
-                found = menu
+            if not popup.is_visible():
+                continue
+            if popup.get_by_text(RESET_TEXT, exact=True).count():
+                found = popup
         except Exception:
             continue
     return found
 
 
-def _open_menu(page, field_text, attempts=3, wait_ms=10000):
-    """点击“成本中心/采购订单状态”字段展开下拉，菜单没出现就再点一次。"""
+def _reset_button(page):
+    """页面上可见的“重置”按钮，用作下拉已展开的标志。"""
+    resets = page.get_by_text(RESET_TEXT, exact=True)
+    for index in range(resets.count()):
+        reset = resets.nth(index)
+        try:
+            if reset.is_visible():
+                return reset
+        except Exception:
+            continue
+    return None
+
+
+def _menu_is_open(page):
+    """用“重置”按钮是否出现来判断下拉有没有展开。"""
+    return _reset_button(page) is not None or _visible_popup(page) is not None
+
+
+def _log_page_state(page):
+    """展开失败时打印可见菜单与“重置”数量，便于定位。"""
+    menus = page.locator(POPUP_SELECTOR)
+    details = []
+    for index in range(menus.count()):
+        menu = menus.nth(index)
+        try:
+            if menu.is_visible():
+                text = " ".join(menu.inner_text(timeout=1000).split())[:40]
+                details.append(f"{menu.get_attribute('id')}({text})")
+        except Exception:
+            continue
+    logger.info(f"PMP 当前可见菜单：{details or '无'}；可见“重置”按钮：{page.get_by_text(RESET_TEXT, exact=True).count()}")
+
+
+def _open_menu(page, field_text, attempts=3, wait_ms=15000):
+    """点击字段展开下拉；已展开时不再点击，避免点一下把它合上。"""
     field = page.get_by_text(field_text).first
     field.wait_for(state="visible", timeout=20000)
-    menu = _visible_menu(page)
-    if menu is not None:
-        return field, menu
+    if _menu_is_open(page):
+        logger.info(f"PMP「{field_text}」下拉已展开，直接使用")
+        return field
     for attempt in range(1, attempts + 1):
         field.click()
         logger.info(f"PMP 点击「{field_text}」展开下拉（第 {attempt} 次）")
         waited = 0
         while waited < wait_ms:
-            page.wait_for_timeout(500)
-            waited += 500
-            menu = _visible_menu(page)
-            if menu is not None:
-                return field, menu
-        if attempt < attempts:
-            field.press("CapsLock")
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(300)
+            waited += 300
+            if _menu_is_open(page):
+                logger.info(f"PMP「{field_text}」下拉已展开")
+                page.wait_for_timeout(300)
+                return field
+        _log_page_state(page)
     raise RuntimeError(f"PMP 下拉「{field_text}」连续 {attempts} 次点击仍未展开")
 
 
-def _reset_options(page, menu, search):
-    """输入前只重置一次：点下拉里的“重置”清空历史勾选，再清空搜索框。"""
-    reset = menu.get_by_text("重置").first
-    if reset.count() == 0:
-        reset = page.get_by_text("重置").first
-    reset.wait_for(state="visible", timeout=10000)
-    reset.click()
+def _dropdown_search(page, field_text, timeout=20000):
+    """取当前展开下拉里的搜索框，未展开时先展开。"""
+    if not _menu_is_open(page):
+        _open_menu(page, field_text)
+    popup = _visible_popup(page) or page
+    search = popup.get_by_placeholder("搜索").first
+    search.wait_for(state="visible", timeout=timeout)
+    return search
+
+
+def _reset_options(page, field_text):
+    """输入前重置一次：点下拉里的“重置”清空历史勾选，再清空搜索框。"""
+    page.wait_for_timeout(300)
+    reset = _reset_button(page)
+    if reset is None:
+        logger.info("PMP 未找到“重置”按钮，跳过历史勾选重置")
+    else:
+        reset.click()
+        logger.info("PMP 已点击“重置”清空下拉历史选项")
+        page.wait_for_timeout(500)
+    search = _dropdown_search(page, field_text)
     search.fill("")
-    logger.info("PMP 已点击“重置”清空下拉历史选项")
+    return search
 
 
 def _select_options(page, field_text, values, timeout=20000):
     """开头点“重置”一次，之后按“搜索 → 勾选 → 清空搜索框”循环。"""
     if not values:
         return
-    field, menu = _open_menu(page, field_text)
-    search = menu.get_by_placeholder("搜索").first
-    search.wait_for(state="visible", timeout=timeout)
-    _reset_options(page, menu, search)
+    _open_menu(page, field_text)
+    search = _reset_options(page, field_text)
     for value in values:
+        if not _menu_is_open(page):
+            logger.info("PMP 下拉被收起，重新展开")
+            search = _dropdown_search(page, field_text)
         search.click()
         search.fill(str(value))
         page.wait_for_timeout(400)
@@ -152,10 +203,7 @@ def _select_options(page, field_text, values, timeout=20000):
         search.fill("")
         logger.info(f"PMP 已勾选“{value}”")
     page.wait_for_timeout(300)
-    if menu.is_visible():
-        field.press("CapsLock")
-        page.wait_for_timeout(300)
-    if menu.is_visible():
+    if _menu_is_open(page):
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
 
