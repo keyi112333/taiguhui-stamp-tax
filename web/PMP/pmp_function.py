@@ -16,9 +16,7 @@ from utils.helpers import ensure_dir, get_timestamp
 
 PMP_HOME_URL = "https://pmp.swireproperties.com.cn/home/"
 COST_CENTER_FIELD = "成本中心arrow_drop_down"
-COST_CENTER_MENU = "#q-portal--menu--3"
 STATUS_FIELD = "采购订单状态arrow_drop_down"
-STATUS_MENU = "#q-portal--menu--4"
 REPORT_MENU_SEARCH = "#q-portal--menu--2"
 REFRESH_SELECTOR = ".btn-refresh > .svg-icon"
 DIALOG_CLOSE_SELECTOR = ".body-section > .title-section > .btn-close > .svg-icon"
@@ -43,50 +41,86 @@ def open_report_page(page, url=PMP_HOME_URL, timeout=60000):
     except Exception:
         logger.info("PMP 未出现 AD 登录入口，可能仍处于登录态")
 
+    # 登录后不再 goto 首页，否则会退回登录页
     logger.info("PMP 等待首页加载")
-    try:
-        page.get_by_text("采购", exact=True).first.wait_for(state="visible", timeout=15000)
-    except PlaywrightTimeoutError:
-        page.goto(url, wait_until="domcontentloaded", timeout=timeout)
-        page.get_by_text("采购", exact=True).first.wait_for(state="visible", timeout=timeout)
+    home_timeout = max(timeout, 120000)
+    entry = page.locator("img").first
+    buyer_menu = page.get_by_text("采购", exact=True).first
+    # 入口图片可能还没渲染完，点不到采购菜单就再点一次，最多 3 次
+    for attempt in range(1, 4):
+        entry.wait_for(state="visible", timeout=home_timeout)
+        page.wait_for_timeout(1000)
+        try:
+            entry.click(timeout=10000)
+            logger.info(f"PMP 已点击首页入口图片（第 {attempt} 次）")
+        except Exception as exc:
+            logger.warning(f"PMP 首页入口图片点击失败：{exc}")
+        try:
+            buyer_menu.wait_for(state="visible", timeout=20000)
+            break
+        except PlaywrightTimeoutError:
+            logger.info("PMP 暂未出现“采购”菜单，重试点击入口图片")
+    else:
+        buyer_menu.wait_for(state="visible", timeout=home_timeout)
 
-    try:
-        page.locator("img").first.click(timeout=5000)
-    except Exception:
-        logger.info("PMP 首页图片入口未出现，跳过")
-    page.get_by_text("采购", exact=True).first.click()
+    buyer_menu.click()
     page.get_by_text("报表").first.click()
     _open_report_form(page, timeout)
 
 
 def _open_report_form(page, timeout):
-    """等待筛选表单出现；没有直达时在报表菜单里搜索 PO 汇总报表。"""
-    field = page.get_by_text(COST_CENTER_FIELD)
+    """进入「PO 汇总报表」：报表菜单里点报表名，再收起菜单。"""
+    field = page.get_by_text(COST_CENTER_FIELD).first
     try:
-        field.first.wait_for(state="visible", timeout=min(timeout // 2, 20000))
+        field.wait_for(state="visible", timeout=8000)
         return
     except PlaywrightTimeoutError:
-        logger.info("未直接进入 PO 汇总报表，尝试在报表菜单中搜索")
-    search = page.locator(REPORT_MENU_SEARCH).get_by_placeholder("搜索")
-    if search.count():
-        search.first.click()
-        search.first.fill("PO")
-        page.get_by_text("PO汇总报表").first.click()
-    field.first.wait_for(state="visible", timeout=timeout)
+        logger.info("PMP 未直接进入 PO 汇总报表，点击“PO 汇总报表”")
+    page.get_by_text(re.compile(r"PO\s*汇总报表")).first.click()
+    try:
+        search = page.locator(REPORT_MENU_SEARCH).get_by_placeholder("搜索")
+        if search.count() and search.first.is_visible():
+            search.first.click()
+    except Exception:
+        logger.info("PMP 报表菜单搜索框未出现，跳过收起菜单")
+    field.wait_for(state="visible", timeout=timeout)
 
 
-def _open_menu(page, field_text, menu_selector):
-    """展开下拉（CapsLock 切换）；已经展开时不再按键。"""
+def _visible_menu(page):
+    """当前展开的下拉菜单：带搜索框的 q-portal 菜单，取最后一个可见的。"""
+    menus = page.locator("[id^='q-portal--menu--']").filter(has=page.get_by_placeholder("搜索"))
+    found = None
+    for index in range(menus.count()):
+        menu = menus.nth(index)
+        try:
+            if menu.is_visible():
+                found = menu
+        except Exception:
+            continue
+    return found
+
+
+def _open_menu(page, field_text, attempts=3, wait_ms=10000):
+    """点击“成本中心/采购订单状态”字段展开下拉，菜单没出现就再点一次。"""
     field = page.get_by_text(field_text).first
     field.wait_for(state="visible", timeout=20000)
-    menu = page.locator(menu_selector).first
-    if not menu.is_visible():
-        try:
+    menu = _visible_menu(page)
+    if menu is not None:
+        return field, menu
+    for attempt in range(1, attempts + 1):
+        field.click()
+        logger.info(f"PMP 点击「{field_text}」展开下拉（第 {attempt} 次）")
+        waited = 0
+        while waited < wait_ms:
+            page.wait_for_timeout(500)
+            waited += 500
+            menu = _visible_menu(page)
+            if menu is not None:
+                return field, menu
+        if attempt < attempts:
             field.press("CapsLock")
-        except Exception:
-            field.click()
-        menu.wait_for(state="visible", timeout=15000)
-    return field, menu
+            page.wait_for_timeout(500)
+    raise RuntimeError(f"PMP 下拉「{field_text}」连续 {attempts} 次点击仍未展开")
 
 
 def _reset_options(page, menu, search):
@@ -100,11 +134,11 @@ def _reset_options(page, menu, search):
     logger.info("PMP 已点击“重置”清空下拉历史选项")
 
 
-def _select_options(page, field_text, menu_selector, values, timeout=20000):
+def _select_options(page, field_text, values, timeout=20000):
     """开头点“重置”一次，之后按“搜索 → 勾选 → 清空搜索框”循环。"""
     if not values:
         return
-    field, menu = _open_menu(page, field_text, menu_selector)
+    field, menu = _open_menu(page, field_text)
     search = menu.get_by_placeholder("搜索").first
     search.wait_for(state="visible", timeout=timeout)
     _reset_options(page, menu, search)
@@ -120,6 +154,10 @@ def _select_options(page, field_text, menu_selector, values, timeout=20000):
     page.wait_for_timeout(300)
     if menu.is_visible():
         field.press("CapsLock")
+        page.wait_for_timeout(300)
+    if menu.is_visible():
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
 
 
 def _fill_date(page, label, value):
@@ -271,8 +309,8 @@ def download_po_commitment_report(page, url, settings, destination_dir,
                                   timeout=60000, download_timeout=180000):
     """按模板筛选条件下载 PO 汇总报表，返回保存路径。"""
     open_report_page(page, url=url, timeout=timeout)
-    _select_options(page, COST_CENTER_FIELD, COST_CENTER_MENU, settings["cost_centers"])
-    _select_options(page, STATUS_FIELD, STATUS_MENU, settings["statuses"])
+    _select_options(page, COST_CENTER_FIELD, settings["cost_centers"])
+    _select_options(page, STATUS_FIELD, settings["statuses"])
     fill_approval_dates(page, settings["approval_from"], settings["approval_to"])
     clear_order_dates(page)
     choose_sort_and_format(page, settings["sort"], settings["file_format"])

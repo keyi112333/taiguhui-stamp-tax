@@ -9,7 +9,7 @@ def test_example(page: Page) -> None:
     page.locator("img").first.click()
     page.get_by_text("采购", exact=True).click()
     page.get_by_text("报表").click()
-    page.locator(".q-layout").click()
+    page.get_by_text("PO 汇总报表").click()
     page.locator("#q-portal--menu--2").get_by_placeholder("搜索").click()
     page.get_by_text("成本中心arrow_drop_down").click()
     page.locator("#q-portal--menu--3").get_by_placeholder("搜索").click()

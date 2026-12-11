@@ -1,0 +1,424 @@
+2026-12-11 14:32:04,861 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 14:32:09,298 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 14:32:55,574 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 14:32:59,906 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 14:41:10,478 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 14:41:16,259 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 14:43:13,560 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 14:43:17,489 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 16:29:32,368 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 16:29:38,359 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 16:50:42,130 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 16:50:42,165 - logger - INFO - 开始初始化环境
+2026-12-11 16:50:42,167 - logger - INFO - 完成初始化环境
+2026-12-11 16:50:42,169 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 16:50:42,169 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 16:50:42,170 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 16:50:42,171 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 16:50:42,264 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 16:50:51,241 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 16:50:51,243 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 16:50:51,244 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 16:50:53,854 - logger - INFO - 创建新的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 16:50:58,340 - logger - INFO - 等待浏览器加载...
+2026-12-11 16:51:03,378 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 16:51:08,158 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 16:51:10,171 - logger - INFO - PMP 等待首页加载
+2026-12-11 16:52:04,368 - logger - INFO - 未直接进入 PO 汇总报表，尝试在报表菜单中搜索
+2026-12-11 16:52:38,933 - logger - ERROR - [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 执行失败：Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+Traceback (most recent call last):
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 124, in execute
+    self.run_one(run, info, generate=generate, journal=journal)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 294, in run_one
+    path = download_pmp_report(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\pmp_task.py", line 208, in download_pmp_report
+    return download_po_commitment_report(page, url, settings, data_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 274, in download_po_commitment_report
+    _select_options(page, COST_CENTER_FIELD, COST_CENTER_MENU, settings["cost_centers"])
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 107, in _select_options
+    field, menu = _open_menu(page, field_text, menu_selector)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 88, in _open_menu
+    menu.wait_for(state="visible", timeout=15000)
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 13663, in wait_for
+    self._sync(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\locator.py", line 943, in wait_for
+    await self._frame._channel.waitForSelector(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+
+2026-12-11 16:52:39,104 - logger - INFO - 运行结果已记录：C:\RPA DATA\TGH0004-印花税\04_Log\印花税计税表运行结果表-2026.xlsx（太古汇 失败）
+2026-12-11 16:52:39,104 - logger - INFO - 通知配置 中 WechatRobot1 未配置 Webhook，跳过通知
+2026-12-11 16:52:39,104 - logger - INFO - 通知配置 中 WechatRobot2 未配置 Webhook，跳过通知
+2026-12-11 16:52:39,105 - logger - INFO - 没有可用的企业微信机器人，未发送通知
+2026-12-11 16:52:39,105 - logger - ERROR - 任务失败: JDE印花税流程 - 以下账号执行失败：[1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501：Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+, 耗时: 1分56.94秒
+2026-12-11 16:52:39,105 - logger - ERROR - TGH0004-印花税执行失败，状态: failed, 总耗时: 2分2.28秒
+2026-12-11 16:54:35,519 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 16:54:39,396 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:04:54,957 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 17:04:54,967 - logger - INFO - 开始初始化环境
+2026-12-11 17:04:54,970 - logger - INFO - 完成初始化环境
+2026-12-11 17:04:54,971 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 17:04:54,973 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 17:04:54,974 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 17:04:54,977 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 17:04:55,060 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 17:05:05,381 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 17:05:05,382 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 17:05:05,383 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:05:07,821 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:05:12,119 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:05:17,379 - logger - INFO - PMP 登录页未出现语言切换按钮，按已登录处理
+2026-12-11 17:05:17,431 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 17:05:19,531 - logger - INFO - PMP 等待首页加载
+2026-12-11 17:06:36,621 - logger - ERROR - [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 执行失败：Locator.wait_for: Timeout 60000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+Traceback (most recent call last):
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 124, in execute
+    self.run_one(run, info, generate=generate, journal=journal)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 294, in run_one
+    path = download_pmp_report(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\pmp_task.py", line 208, in download_pmp_report
+    return download_po_commitment_report(page, url, settings, data_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 282, in download_po_commitment_report
+    open_report_page(page, url=url, timeout=timeout)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 51, in open_report_page
+    page.get_by_text("采购", exact=True).first.wait_for(state="visible", timeout=timeout)
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 13663, in wait_for
+    self._sync(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\locator.py", line 943, in wait_for
+    await self._frame._channel.waitForSelector(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 60000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+
+2026-12-11 17:06:36,740 - logger - INFO - 运行结果已记录：C:\RPA DATA\TGH0004-印花税\04_Log\印花税计税表运行结果表-2026.xlsx（太古汇 失败）
+2026-12-11 17:06:36,741 - logger - INFO - 通知配置 中 WechatRobot1 未配置 Webhook，跳过通知
+2026-12-11 17:06:36,742 - logger - INFO - 通知配置 中 WechatRobot2 未配置 Webhook，跳过通知
+2026-12-11 17:06:36,744 - logger - INFO - 没有可用的企业微信机器人，未发送通知
+2026-12-11 17:06:36,746 - logger - ERROR - 任务失败: JDE印花税流程 - 以下账号执行失败：[1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501：Locator.wait_for: Timeout 60000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+, 耗时: 1分41.77秒
+2026-12-11 17:06:36,746 - logger - ERROR - TGH0004-印花税执行失败，状态: failed, 总耗时: 1分45.49秒
+2026-12-11 17:08:15,633 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 17:08:19,302 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:14:47,184 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 17:14:47,191 - logger - INFO - 开始初始化环境
+2026-12-11 17:14:47,192 - logger - INFO - 完成初始化环境
+2026-12-11 17:14:47,192 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 17:14:47,193 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 17:14:47,193 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 17:14:47,193 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 17:14:47,273 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 17:14:56,193 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 17:14:56,194 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 17:14:56,197 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:14:58,686 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:15:02,795 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:15:05,774 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 17:15:08,295 - logger - INFO - PMP 等待首页加载
+2026-12-11 17:15:41,223 - logger - ERROR - [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 执行失败：Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("img").first
+    - locator resolved to <img alt="" class="leftimg" data-v-bec35383="" src="/home/assets/loginBg-b30114c7.png"/>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    57 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+Traceback (most recent call last):
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 124, in execute
+    self.run_one(run, info, generate=generate, journal=journal)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 294, in run_one
+    path = download_pmp_report(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\pmp_task.py", line 208, in download_pmp_report
+    return download_po_commitment_report(page, url, settings, data_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 283, in download_po_commitment_report
+    open_report_page(page, url=url, timeout=timeout)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 53, in open_report_page
+    entry.click()
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 11045, in click
+    self._sync(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\locator.py", line 222, in click
+    return await self._frame.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\frame.py", line 587, in click
+    return await self._channel.click(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("img").first
+    - locator resolved to <img alt="" class="leftimg" data-v-bec35383="" src="/home/assets/loginBg-b30114c7.png"/>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    57 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+
+2026-12-11 17:15:41,408 - logger - INFO - 运行结果已记录：C:\RPA DATA\TGH0004-印花税\04_Log\印花税计税表运行结果表-2026.xlsx（太古汇 失败）
+2026-12-11 17:15:41,409 - logger - INFO - 通知配置 中 WechatRobot1 未配置 Webhook，跳过通知
+2026-12-11 17:15:41,409 - logger - INFO - 通知配置 中 WechatRobot2 未配置 Webhook，跳过通知
+2026-12-11 17:15:41,409 - logger - INFO - 没有可用的企业微信机器人，未发送通知
+2026-12-11 17:15:41,410 - logger - ERROR - 任务失败: JDE印花税流程 - 以下账号执行失败：[1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501：Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("img").first
+    - locator resolved to <img alt="" class="leftimg" data-v-bec35383="" src="/home/assets/loginBg-b30114c7.png"/>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    57 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <div data-v-bec35383="" class="left-title-font">物业营运管理平台</div> from <div data-v-bec35383="" class="postiontltle2 postiontltle2-top">…</div> subtree intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+, 耗时: 54.22秒
+2026-12-11 17:15:41,411 - logger - ERROR - TGH0004-印花税执行失败，状态: failed, 总耗时: 58.66秒
+2026-12-11 17:16:25,462 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 17:16:25,525 - logger - INFO - 开始初始化环境
+2026-12-11 17:16:25,567 - logger - INFO - 完成初始化环境
+2026-12-11 17:16:25,577 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 17:16:25,651 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 17:16:25,711 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 17:16:25,716 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 17:16:25,837 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 17:16:34,394 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 17:16:34,395 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 17:16:34,397 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:16:36,827 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:16:40,441 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:16:43,349 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 17:16:45,750 - logger - INFO - PMP 等待首页加载
+2026-12-11 17:16:58,718 - logger - INFO - PMP 已点击首页入口图片
+2026-12-11 17:18:59,235 - logger - ERROR - [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 执行失败：Locator.wait_for: Timeout 120000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+Traceback (most recent call last):
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 124, in execute
+    self.run_one(run, info, generate=generate, journal=journal)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 294, in run_one
+    path = download_pmp_report(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\pmp_task.py", line 208, in download_pmp_report
+    return download_po_commitment_report(page, url, settings, data_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 283, in download_po_commitment_report
+    open_report_page(page, url=url, timeout=timeout)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 57, in open_report_page
+    buyer_menu.wait_for(state="visible", timeout=home_timeout)
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 13663, in wait_for
+    self._sync(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\locator.py", line 943, in wait_for
+    await self._frame._channel.waitForSelector(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 120000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+
+2026-12-11 17:18:59,369 - logger - INFO - 运行结果已记录：C:\RPA DATA\TGH0004-印花税\04_Log\印花税计税表运行结果表-2026.xlsx（太古汇 失败）
+2026-12-11 17:18:59,371 - logger - INFO - 通知配置 中 WechatRobot1 未配置 Webhook，跳过通知
+2026-12-11 17:18:59,371 - logger - INFO - 通知配置 中 WechatRobot2 未配置 Webhook，跳过通知
+2026-12-11 17:18:59,371 - logger - INFO - 没有可用的企业微信机器人，未发送通知
+2026-12-11 17:18:59,372 - logger - ERROR - 任务失败: JDE印花税流程 - 以下账号执行失败：[1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501：Locator.wait_for: Timeout 120000ms exceeded.
+Call log:
+  - waiting for get_by_text("采购", exact=True).first to be visible
+, 耗时: 2分33.66秒
+2026-12-11 17:18:59,372 - logger - ERROR - TGH0004-印花税执行失败，状态: failed, 总耗时: 2分39.26秒
+2026-12-11 17:19:19,271 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 17:19:19,308 - logger - INFO - 开始初始化环境
+2026-12-11 17:19:19,309 - logger - INFO - 完成初始化环境
+2026-12-11 17:19:19,310 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 17:19:19,311 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 17:19:19,312 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 17:19:19,313 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 17:19:19,391 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 17:19:28,290 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 17:19:28,292 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 17:19:28,302 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:19:30,861 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:19:34,442 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:19:38,116 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 17:19:40,769 - logger - INFO - PMP 等待首页加载
+2026-12-11 17:20:13,998 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Google\Chrome\User Data\Default
+2026-12-11 17:20:17,721 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:35:06,928 - logger - INFO - 本次运行会计期间：2026-12，运行模式：只生成运行表（弹窗输入）
+2026-12-11 17:35:06,934 - logger - INFO - 开始初始化环境
+2026-12-11 17:35:06,934 - logger - INFO - 完成初始化环境
+2026-12-11 17:35:06,943 - logger - INFO - TGH0004-印花税开始执行
+2026-12-11 17:35:06,945 - logger - INFO - 开始任务: JDE印花税流程
+2026-12-11 17:35:06,946 - logger - INFO - 运行模式：只生成运行表（生成运行表：是，分录录入：否）
+2026-12-11 17:35:06,947 - logger - INFO - 开始执行 [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501
+2026-12-11 17:35:06,984 - logger - INFO - 运行参数：凭据=JDE 账号=evalin 公司=02501 共享盘=C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 数据源=C:\RPA DATA\TGH0004-印花税\03_Output\太古汇 2501 202612
+2026-12-11 17:35:15,059 - logger - WARNING - 模板「下载图片」页的成本中心与公司 太古汇 前缀 TH 不一致，改用按截图维护的清单
+2026-12-11 17:35:15,059 - logger - INFO - PMP 筛选条件（模板文字优先，缺失用截图默认值）：成本中心 THAC、THBM、THGM、THGT、THHR、THIT、THMK、THMO、THPJ、THSY、THTS；状态 草案、待审批人审批、待最终审批人审批、已批准、已关闭、已取消、已作废；审批日期 23-10-2026 ~ 24-11-2026
+2026-12-11 17:35:15,060 - logger - INFO - 启动 PMP 浏览器：msedge，配置目录：C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:35:17,395 - logger - INFO - 使用现有的用户数据目录: C:\Users\evalin\AppData\Local\Microsoft\Edge\User Data 1
+2026-12-11 17:35:24,951 - logger - INFO - 浏览器已启动，使用配置: ICBC
+2026-12-11 17:35:29,163 - logger - INFO - PMP 已点击“使用SPROPS AD登录”
+2026-12-11 17:35:31,169 - logger - INFO - PMP 等待首页加载
+2026-12-11 17:35:36,828 - logger - INFO - PMP 已点击首页入口图片（第 1 次）
+2026-12-11 17:35:45,075 - logger - INFO - PMP 未直接进入 PO 汇总报表，点击“PO 汇总报表”
+2026-12-11 17:35:53,701 - logger - INFO - PMP「成本中心arrow_drop_down」点击未展开，改用 CapsLock
+2026-12-11 17:36:09,235 - logger - ERROR - [1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501 执行失败：Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+Traceback (most recent call last):
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 124, in execute
+    self.run_one(run, info, generate=generate, journal=journal)
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\main_task.py", line 294, in run_one
+    path = download_pmp_report(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\workflows\jde_flow\pmp_task.py", line 208, in download_pmp_report
+    return download_po_commitment_report(page, url, settings, data_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 294, in download_po_commitment_report
+    _select_options(page, COST_CENTER_FIELD, COST_CENTER_MENU, settings["cost_centers"])
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 123, in _select_options
+    field, menu = _open_menu(page, field_text, menu_selector)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\web\PMP\pmp_function.py", line 104, in _open_menu
+    menu.wait_for(state="visible", timeout=15000)
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\sync_api\_generated.py", line 13663, in wait_for
+    self._sync(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\locator.py", line 943, in wait_for
+    await self._frame._channel.waitForSelector(
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 387, in finish
+    raise e from None
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\code\taiguhui-stamp-tax-main\taiguhui-stamp-tax-main\.venv\Lib\site-packages\playwright\_impl\utils\zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+
+2026-12-11 17:36:09,469 - logger - INFO - 运行结果已记录：C:\RPA DATA\TGH0004-印花税\04_Log\印花税计税表运行结果表-2026.xlsx（太古汇 失败）
+2026-12-11 17:36:09,470 - logger - INFO - 通知配置 中 WechatRobot1 未配置 Webhook，跳过通知
+2026-12-11 17:36:09,470 - logger - INFO - 通知配置 中 WechatRobot2 未配置 Webhook，跳过通知
+2026-12-11 17:36:09,471 - logger - INFO - 没有可用的企业微信机器人，未发送通知
+2026-12-11 17:36:09,473 - logger - ERROR - 任务失败: JDE印花税流程 - 以下账号执行失败：[1/1] C:\RPA DATA\测试共享文件夹\TGH0004-印花税\太古汇 2501：Locator.wait_for: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("#q-portal--menu--3").first to be visible
+, 耗时: 1分2.53秒
+2026-12-11 17:36:09,473 - logger - ERROR - TGH0004-印花税执行失败，状态: failed, 总耗时: 1分7.02秒
