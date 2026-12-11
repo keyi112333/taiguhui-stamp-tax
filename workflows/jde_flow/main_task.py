@@ -17,6 +17,7 @@ from utils.period_dialog import (
 )
 from web.browser import BrowserManager
 from workflows.jde_flow.login_task import JDELoginTask
+from workflows.jde_flow.pmp_task import download_pmp_report
 from workflows.jde_flow.stamp_tax import StampTaxFlow, configured_period, month_bounds
 from workflows.jde_flow.run_report import (
     RESULT_FILE_TEMPLATE,
@@ -52,6 +53,20 @@ def read_headless(value):
         if text not in ("true", "false", "1", "0", "yes", "no"):
             raise ConfigError("JDE配置.headless 必须为 true 或 false")
         return text in ("true", "1", "yes")
+    return bool(value)
+
+
+def read_switch(value, name):
+    """读取开关配置；空值按开启，字符串兼容 true/false。"""
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if not text:
+            return True
+        if text not in ("true", "false", "1", "0", "yes", "no"):
+            raise ConfigError(f"{name} 必须为 true 或 false")
+        return text in ("true", "1", "yes")
+    if value is None:
+        return True
     return bool(value)
 
 
@@ -103,6 +118,7 @@ class JDEMainTask(TaskBase):
             result, error = "成功", ""
             self.context.set("stamp_tax_status", None)
             self.context.set("jde_journal_batch", None)
+            self.context.set("pmp_report_path", None)
             try:
                 info = self.prepare(run, generate=generate)
                 self.run_one(run, info, generate=generate, journal=journal)
@@ -273,6 +289,12 @@ class JDEMainTask(TaskBase):
     def run_one(self, run, info=None, generate=True, journal=True):
         info = info or self.prepare(run, generate=generate)
         config = self.context.config
+        if generate and read_switch(
+                config.get("印花税配置.PMP下载开关", True), "印花税配置.PMP下载开关"):
+            path = download_pmp_report(
+                self.context, info["template"], info["short_name"], info["data_dir"])
+            self.context.set("pmp_report_path", path)
+            logger.info(f"PMP 报表已下载：{path}")
         browser = BrowserManager(headless=read_headless(config.get("JDE配置.headless", False)))
         self.context.set_browser("JDE", browser)
         try:

@@ -13,7 +13,7 @@ from config.config_loader import ConfigError
 from log.loggingConfig import logger
 from utils.helpers import get_timestamp
 from web.JDE.jde_function import create_journal_entry, download_gl_movement
-from workflows.jde_flow import excel_com
+from workflows.jde_flow import excel_com, pms
 
 LEDGER_SHEET = "JDE明细账"
 CALC_SHEET = "印花税计算底稿"
@@ -360,6 +360,9 @@ class StampTaxFlow:
             template, destination, LEDGER_SHEET, target_row, column_pairs, rows,
             labels=labels, engine=engine,
         )
+        pmp_path = self.context.get("pmp_report_path")
+        if pmp_path:
+            pms.apply(self.session, destination, pmp_path)
         self.context.set("stamp_tax_path", destination)
         self.context.set("jde_ledger_rows", len(rows))
         self.context.set("jde_ledger_mapping", pairs)
