@@ -89,25 +89,25 @@ def _open_menu(page, field_text, menu_selector):
     return field, menu
 
 
-def _reset_options(search):
-    """输入前只重置一次：清空下拉的历史勾选与搜索框内容。"""
-    search.click()
-    try:
-        search.press("CapsLock")
-    except Exception:
-        logger.info("PMP 下拉重置按键未生效，仅清空搜索框")
+def _reset_options(page, menu, search):
+    """输入前只重置一次：点下拉里的“重置”清空历史勾选，再清空搜索框。"""
+    reset = menu.get_by_text("重置").first
+    if reset.count() == 0:
+        reset = page.get_by_text("重置").first
+    reset.wait_for(state="visible", timeout=10000)
+    reset.click()
     search.fill("")
-    logger.info("PMP 已重置下拉输入框（清空历史选项）")
+    logger.info("PMP 已点击“重置”清空下拉历史选项")
 
 
 def _select_options(page, field_text, menu_selector, values, timeout=20000):
-    """开头重置一次，之后按“搜索 → 勾选 → 清空搜索框”循环。"""
+    """开头点“重置”一次，之后按“搜索 → 勾选 → 清空搜索框”循环。"""
     if not values:
         return
     field, menu = _open_menu(page, field_text, menu_selector)
     search = menu.get_by_placeholder("搜索").first
     search.wait_for(state="visible", timeout=timeout)
-    _reset_options(search)
+    _reset_options(page, menu, search)
     for value in values:
         search.click()
         search.fill(str(value))
