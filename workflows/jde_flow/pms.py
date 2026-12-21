@@ -215,7 +215,8 @@ def _apply_with_openpyxl(destination, source_columns, rows):
     from workflows.jde_flow import excel_com
 
     links = excel_com.external_link_parts(destination)
-    book = openpyxl.load_workbook(destination)
+    book = openpyxl.load_workbook(
+        destination, keep_vba=Path(destination).suffix.lower() == ".xlsm")
     try:
         raw = book[PMS_RAW_SHEET]
         header_row, target_columns = _locate_header(raw, EXPENSE_TITLES)

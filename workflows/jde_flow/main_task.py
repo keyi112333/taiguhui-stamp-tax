@@ -29,7 +29,17 @@ from workflows.jde_flow.run_report import (
 
 RUN_SHEET = "登录配置"
 REQUIRED_COLUMNS = ("window凭据", "凭据账号", "共享盘路径")
-TEMPLATE_NAME = "印花税计税表 {company} 模板.xlsx"
+TEMPLATE_NAME = "印花税计税表 {company} 模板"
+TEMPLATE_SUFFIXES = (".xlsx", ".xlsm")
+
+
+def find_existing(base, suffixes=TEMPLATE_SUFFIXES):
+    """按后缀顺序查找已存在的文件（兼容 xlsx / xlsm 模板）。"""
+    for suffix in suffixes:
+        candidate = base.with_name(base.name + suffix)
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 class SkipRun(Exception):
@@ -226,9 +236,12 @@ class JDEMainTask(TaskBase):
             raise ConfigError(f"共享盘路径不存在：{shared_path}")
         template = None
         if generate:
-            template = shared_path / TEMPLATE_NAME.format(company=short_name)
-            if not template.is_file():
-                raise ConfigError(f"共享盘缺少模板：{template}")
+            template = find_existing(shared_path / TEMPLATE_NAME.format(company=short_name))
+            if template is None:
+                base = shared_path / TEMPLATE_NAME.format(company=short_name)
+                raise ConfigError(
+                    f"共享盘缺少模板：{base}.xlsx 或 {base}.xlsm"
+                )
 
         try:
             username, _ = read_windows_credential(values["window凭据"])
@@ -246,13 +259,19 @@ class JDEMainTask(TaskBase):
         company = code.zfill(5)
         stamp = get_timestamp()
         data_dir = None
-        report_path = shared_path / f"印花税计税表 {short_name} {period}.xlsx"
+        report_base = shared_path / f"印花税计税表 {short_name} {period}"
+        if template is not None:
+            # 输出表沿用模板后缀：xlsm 模板生成 xlsm 运行表，保留宏。
+            report_path = report_base.with_name(report_base.name + template.suffix.lower())
+        else:
+            report_path = find_existing(report_base) or report_base.with_name(report_base.name + ".xlsx")
         if generate:
             data_dir = config.get_path("output") / f"{short_name} {code} {period}"
             data_dir.mkdir(parents=True, exist_ok=True)
         elif not report_path.is_file():
             raise ConfigError(
-                f"共享文件夹未找到会计期间 {period} 的运行表：{report_path}"
+                f"共享文件夹未找到会计期间 {period} 的运行表："
+                f"{report_base}.xlsx 或 {report_base}.xlsm"
             )
 
         overrides = {

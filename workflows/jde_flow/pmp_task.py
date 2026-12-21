@@ -11,10 +11,11 @@ import openpyxl
 
 from config.config_loader import ConfigError
 from log.loggingConfig import logger
-from utils.browser_utils import BrowserType, start_browser_with_playwright
+from playwright.sync_api import sync_playwright
 from web.PMP.pmp_function import PMP_HOME_URL, download_po_commitment_report
 
-SETTING_SHEETS = ("下载图片", "需求（机器人）")
+# 新模板为「下载条件」页；旧模板页名保留兼容，实际页名由 _ordered_setting_sheets 动态识别
+SETTING_SHEETS = ("下载条件", "下载图片", "需求（机器人）")
 LABELS = {
     "成本中心": "cost_centers",
     "采购订单状态": "statuses",
@@ -27,83 +28,111 @@ LABELS = {
     "文件格式": "file_format",
 }
 LIST_KEYS = ("cost_centers", "statuses")
-# 成本中心前缀，用于校验模板里复制粘贴错的清单。
-COMPANY_PREFIX = {"太古汇": "TH", "堡泉": "SM", "太古物业": "TM"}
-
-# 模板「下载图片」页只有截图时使用，取值与截图一致。
-DEFAULT_FILTERS = {
-    "太古汇": {
-        "cost_centers": ["THAC", "THBM", "THGM", "THGT", "THHR", "THIT",
-                         "THMK", "THMO", "THPJ", "THSY", "THTS"],
-        "statuses": [],
-        "approval_from": "23-10-2026",
-        "approval_to": "24-11-2026",
-    },
-    "堡泉": {
-        "cost_centers": ["SMAC", "SMBM", "SMHR", "SMIT", "SMMK", "SMMO", "SMTS"],
-        "statuses": ["草案", "待审批人审批", "待最终审批人审批", "已批准", "已关闭"],
-        "approval_from": "23-10-2026",
-        "approval_to": "24-11-2026",
-    },
-    "太古物业": {
-        "cost_centers": ["TMTS", "TMPJ", "TMMO", "TMHR", "TMMK", "TMGM", "TMBM", "TMAC"],
-        "statuses": [],
-        "approval_from": "23-10-2026",
-        "approval_to": "24-11-2026",
-    },
-}
+DATE_KEYS = ("approval_from", "approval_to", "order_from", "order_to")
+DATE_PAIRS = (("approval_from", "approval_to"), ("order_from", "order_to"))
 
 
 def load_pmp_settings(template, company):
-    """读取模板「下载图片」/「需求（机器人）」页的筛选条件，缺项按截图默认值补齐。
+    """从模板「下载条件」页（兼容旧模板「下载图片」/「需求（机器人）」页）读取 PMP 筛选条件。
 
-    模板里的「采购订单日期从/至」按本次要求改作「采购订单审批日期」使用，
-    采购订单日期本身在运行时清空。
+    条件页由 _ordered_setting_sheets 动态定位；只取模板里的值，不做公司前缀校正；
+    「采购订单审批日期」与「采购订单日期」各自独立读取，运行时只按模板实际填写的那一组做筛选。
     """
-    settings = dict(DEFAULT_FILTERS.get(company, {}))
+    settings, sheet_name = _read_template_settings(template)
+    if sheet_name is None:
+        raise ConfigError(
+            f"模板 {Path(template).name} 未找到「下载条件」页"
+            "（或旧版「下载图片」/「需求（机器人）」页），无法读取 PMP 筛选条件"
+        )
+    page = f"「{sheet_name}」页"
+    for key_from, key_to in DATE_PAIRS:
+        if bool(settings.get(key_from)) != bool(settings.get(key_to)):
+            raise ConfigError(
+                f"模板 {Path(template).name} 的{page}日期区间不完整："
+                f"{key_from}/{key_to} 只填了一个；请补全后再运行"
+            )
+    kind = _date_kind(settings)
+    if not settings.get("cost_centers") or kind is None:
+        raise ConfigError(
+            f"模板 {Path(template).name} 的{page}缺少 PMP 筛选条件："
+            "成本中心，以及采购订单审批日期或采购订单日期（从/至）；"
+            "请在模板中按标签填写后再运行"
+        )
     settings.setdefault("statuses", [])
+    for key in ("sort", "file_format"):
+        if not settings.get(key):
+            logger.warning(f"模板{page}未填写 {key}，按默认值执行")
     settings.setdefault("sort", "原始数据")
     settings.setdefault("file_format", "Excel")
-    found = _read_template_settings(template)
-    prefix = COMPANY_PREFIX.get(company)
-    if found.get("cost_centers") and prefix and not all(
-            str(item).upper().startswith(prefix) for item in found["cost_centers"]):
-        logger.warning(
-            f"模板「下载图片」页的成本中心与公司 {company} 前缀 {prefix} 不一致，"
-            f"改用按截图维护的清单"
-        )
-        found.pop("cost_centers")
-    settings.update(found)
-    if not settings.get("approval_from") and found.get("order_from"):
-        settings["approval_from"] = found["order_from"]
-    if not settings.get("approval_to") and found.get("order_to"):
-        settings["approval_to"] = found["order_to"]
-    missing = [key for key in ("cost_centers", "approval_from", "approval_to")
-               if not settings.get(key)]
-    if missing:
-        raise ConfigError(
-            f"模板 {Path(template).name} 的「下载图片」页未提供 PMP 筛选条件："
-            f"{'、'.join(missing)}；请按“成本中心 / 采购订单审批日期从 / 至”文字写入"
-        )
     logger.info(
-        f"PMP 筛选条件（模板文字优先，缺失用截图默认值）："
+        f"PMP 筛选条件（来自模板 {company} 的{page}）："
         f"成本中心 {'、'.join(settings['cost_centers'])}；"
         f"状态 {'、'.join(settings['statuses']) or '全部状态'}；"
-        f"审批日期 {settings['approval_from']} ~ {settings['approval_to']}"
+        f"{_date_summary(settings, kind)}；"
+        f"排序 {settings['sort']}；格式 {settings['file_format']}"
     )
     return settings
 
 
+def _date_kind(settings):
+    """模板填的是哪一组日期：approval / order / both；都没填返回 None。"""
+    approval = bool(settings.get("approval_from") and settings.get("approval_to"))
+    order = bool(settings.get("order_from") and settings.get("order_to"))
+    if approval and order:
+        return "both"
+    if approval:
+        return "approval"
+    if order:
+        return "order"
+    return None
+
+
+def _date_summary(settings, kind):
+    parts = []
+    if kind in ("approval", "both"):
+        parts.append(f"审批日期 {settings['approval_from']} ~ {settings['approval_to']}")
+    if kind in ("order", "both"):
+        parts.append(f"订单日期 {settings['order_from']} ~ {settings['order_to']}")
+    return "；".join(parts)
+
+
+def _norm_sheet_name(name):
+    """页名比较用：去空白并统一全/半角括号。"""
+    return re.sub(r"\s+", "", str(name)).replace("(", "（").replace(")", "）")
+
+
+def _sheet_has_setting_label(sheet):
+    """内容兜底识别：前 60 行内出现任一筛选条件标签即视为条件页。"""
+    for row in sheet.iter_rows(max_row=60, max_col=30):
+        for cell in row:
+            if isinstance(cell.value, str) and _clean_label(cell.value) in LABELS:
+                return True
+    return False
+
+
+def _ordered_setting_sheets(book):
+    """动态定位下载条件页：新模板「下载条件」优先，兼容旧页名，最后按内容兜底。"""
+    names = list(book.sheetnames)
+    ordered = []
+    for candidate in SETTING_SHEETS:
+        key = _norm_sheet_name(candidate)
+        for name in names:
+            if name not in ordered and _norm_sheet_name(name) == key:
+                ordered.append(name)
+    for name in names:
+        if name not in ordered and _sheet_has_setting_label(book[name]):
+            ordered.append(name)
+    return ordered
+
+
 def _read_template_settings(template):
-    """把标签右侧（或同一单元格冒号后）的文字读成筛选条件。"""
+    """动态找到条件页并读取，返回 (筛选条件字典, 实际页名)；未找到时返回 ({}, None)。"""
     path = Path(template)
     if not path.is_file():
         raise ConfigError(f"模板不存在，无法读取 PMP 筛选条件：{path}")
     book = openpyxl.load_workbook(path, data_only=True)
     try:
-        for name in SETTING_SHEETS:
-            if name not in book.sheetnames:
-                continue
+        for name in _ordered_setting_sheets(book):
             sheet = book[name]
             found = {}
             for row in sheet.iter_rows():
@@ -118,10 +147,11 @@ def _read_template_settings(template):
                         continue
                     found[key] = _convert(key, value)
             if found:
-                return found
+                logger.info(f"模板 {path.name} 使用「{name}」页读取 PMP 下载条件")
+                return found, name
     finally:
         book.close()
-    return {}
+    return {}, None
 
 
 def _clean_label(text):
@@ -149,7 +179,7 @@ def _convert(key, value):
         else:
             items = re.split(r"[,，、;；\s]+", str(value).strip())
         return [str(item).strip() for item in items if str(item).strip()]
-    if key in ("approval_from", "approval_to"):
+    if key in DATE_KEYS:
         return _normalize_date(value)
     return str(value).strip()
 
@@ -172,13 +202,14 @@ def _normalize_date(value):
 
 
 def _browser_type(value):
+    """返回 Playwright 的 channel 名称：msedge / chrome / chromium。"""
     text = str(value or "msedge").strip().lower()
     if text in ("msedge", "edge"):
-        return BrowserType.EDGE
+        return "msedge"
     if text == "chrome":
-        return BrowserType.CHROME
+        return "chrome"
     if text == "chromium":
-        return BrowserType.CHROMIUM
+        return "chromium"
     raise ConfigError(f"印花税配置.PMP浏览器 只支持 msedge / chrome / chromium，当前：{value}")
 
 
@@ -191,20 +222,43 @@ def _default_user_data_dir():
 
 
 def download_pmp_report(context, template, company, data_dir):
-    """启动 PMP 专用持久化浏览器，下载 PO 汇总报表并返回文件路径。"""
+    """启动 PMP 专用持久化浏览器，下载 PO 汇总报表并返回文件路径。
+
+    这里直接拉起独立的 Playwright 实例，不走 browser_utils.start_browser_with_playwright，
+    因为那里会 taskkill 掉系统里所有 msedge/playwright 进程，会误伤同时运行的 JDE 浏览器。
+    下载完立即关闭，JDE 流程在之后才开始。
+    """
     config = context.config
     settings = load_pmp_settings(template, company)
     url = str(config.get("印花税配置.PMP地址", "") or PMP_HOME_URL).strip()
     user_data_dir = str(config.get("印花税配置.PMP用户数据目录", "") or "").strip()
     if not user_data_dir:
         user_data_dir = _default_user_data_dir()
-    browser_type = _browser_type(config.get("印花税配置.PMP浏览器", "msedge"))
-    logger.info(f"启动 PMP 浏览器：{browser_type.value}，配置目录：{user_data_dir}")
+    channel = _browser_type(config.get("印花税配置.PMP浏览器", "msedge"))
+    logger.info(f"启动 PMP 浏览器：{channel}，配置目录：{user_data_dir}")
 
-    browser = start_browser_with_playwright(
-        browser_type=browser_type, user_data_dir=user_data_dir, bank_code="ICBC")
+    playwright = sync_playwright().start()
+    browser = None
     try:
-        page = browser.page
+        browser = playwright.chromium.launch_persistent_context(
+            user_data_dir=user_data_dir,
+            headless=False,
+            viewport=None,
+            no_viewport=True,
+            channel=None if channel == "chromium" else channel,
+            args=["--start-maximized"],
+            ignore_default_args=["--disable-extensions", "--enable-automation"],
+        )
+        page = browser.pages[0] if browser.pages else browser.new_page()
         return download_po_commitment_report(page, url, settings, data_dir)
     finally:
-        browser.close()
+        if browser is not None:
+            try:
+                browser.close()
+            except Exception as exc:
+                logger.warning(f"关闭 PMP 浏览器时出现警告：{exc}")
+        try:
+            playwright.stop()
+        except Exception as exc:
+            logger.warning(f"停止 PMP Playwright 时出现警告：{exc}")
+        logger.info("PMP 浏览器已关闭，开始 JDE 流程")

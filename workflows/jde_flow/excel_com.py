@@ -37,6 +37,11 @@ class ExcelUnavailable(Exception):
     """本机无法使用 Excel COM，用于回退到 openpyxl 写入。"""
 
 
+def _is_xlsm(path):
+    """是否为启用宏的工作簿（.xlsm）。"""
+    return Path(path).suffix.lower() == ".xlsm"
+
+
 def external_link_parts(path):
     """读取外部链接部件；openpyxl 保存只写回部分关系，须在保存后回写。"""
     with zipfile.ZipFile(path) as archive:
@@ -53,7 +58,8 @@ def restore_external_links(path, parts):
     try:
         with zipfile.ZipFile(path) as archive:
             entries = [(item, archive.read(item.filename)) for item in archive.infolist()]
-        with NamedTemporaryFile(dir=path.parent, suffix=".xlsx", delete=False) as handle:
+        with NamedTemporaryFile(dir=path.parent, suffix=path.suffix or ".xlsx",
+                                delete=False) as handle:
             temp = Path(handle.name)
         with zipfile.ZipFile(temp, "w") as archive:
             for item, data in entries:
@@ -337,7 +343,8 @@ def _write_labels_with_openpyxl(book, labels):
 def _save_with_openpyxl(book, destination, links):
     temp_path = None
     try:
-        with NamedTemporaryFile(dir=Path(destination).parent, suffix=".xlsx",
+        with NamedTemporaryFile(dir=Path(destination).parent,
+                                suffix=Path(destination).suffix or ".xlsx",
                                 delete=False) as tmp:
             temp_path = Path(tmp.name)
         book.save(temp_path)
@@ -353,7 +360,7 @@ def write_ledger_with_openpyxl(template, destination, sheet_name, header_row,
                                column_pairs, rows, labels=()):
     """无 Excel 时的降级写入：读取模板后另存，保留其他工作表与单元格样式。"""
     links = external_link_parts(template)
-    book = openpyxl.load_workbook(template)
+    book = openpyxl.load_workbook(template, keep_vba=_is_xlsm(template) or _is_xlsm(destination))
     try:
         if sheet_name not in book.sheetnames:
             raise ConfigError(f"模板缺少工作表：{sheet_name}")
@@ -410,7 +417,7 @@ def write_ledger(template, destination, sheet_name, header_row, column_pairs, ro
 def update_cells_with_openpyxl(path, writes):
     """无 Excel 时的降级写入：只改单元格值，保存后回写外部链接部件。"""
     links = external_link_parts(path)
-    book = openpyxl.load_workbook(path)
+    book = openpyxl.load_workbook(path, keep_vba=_is_xlsm(path))
     try:
         for sheet_name, label, value in writes:
             if sheet_name not in book.sheetnames:

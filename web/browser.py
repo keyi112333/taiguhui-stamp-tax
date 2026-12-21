@@ -36,15 +36,19 @@ class BrowserManager:
         logger.info(f"启动浏览器: {self.browser_type}, headless={self.headless}")
         self.playwright = sync_playwright().start()
 
-        # 选择浏览器类型
-        if self.browser_type == "chromium":
-            self.browser = self.playwright.chromium.launch(headless=self.headless)
+        # 选择浏览器类型（chromium 默认使用本机 Chrome）
+        if self.browser_type in ("chromium", "chrome"):
+            self.browser = self.playwright.chromium.launch(
+                headless=self.headless, channel="chrome"
+            )
         elif self.browser_type == "firefox":
             self.browser = self.playwright.firefox.launch(headless=self.headless)
         elif self.browser_type == "webkit":
             self.browser = self.playwright.webkit.launch(headless=self.headless)
         else:
-            self.browser = self.playwright.chromium.launch(headless=self.headless)
+            self.browser = self.playwright.chromium.launch(
+                headless=self.headless, channel="chrome"
+            )
 
         self.page = self.browser.new_page()
         logger.info("浏览器启动成功")

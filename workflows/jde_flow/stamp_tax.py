@@ -22,6 +22,7 @@ PERIOD_SHEETS = ("租赁", "收入类")
 PERIOD_LABEL = "会计期间："
 BATCH_LABEL = "批号："
 JOURNAL_TITLES = ("账号", "借项金额", "贷项金额", "备注")
+REPORT_SUFFIXES = (".xlsx", ".xlsm")
 
 
 def normalize_header_name(value):
@@ -249,8 +250,12 @@ class StampTaxFlow:
         self.context.set("jde_ledger_path", path)
         return path
 
-    def report_path(self):
-        """共享盘中的运行表路径：印花税计税表 公司 YYYYMM.xlsx。"""
+    def report_path(self, suffix=None):
+        """共享盘中的运行表路径：印花税计税表 公司 YYYYMM(.xlsx/.xlsm)。
+
+        后缀优先用传入值，其次跟随配置的模板后缀，再次匹配已存在的运行表，
+        默认 .xlsx（兼容 xlsm 模板生成的运行表）。
+        """
         company = self.get("公司")
         if company is None or not str(company).strip() or re.search(r'[<>:"/\\|?*\x00-\x1f]', str(company)):
             raise ConfigError("印花税配置.公司 必填且不能包含文件名非法字符")
@@ -260,7 +265,19 @@ class StampTaxFlow:
         output_dir = Path(self.get("输出目录") or self.config.get_path("output"))
         if not output_dir.is_absolute():
             output_dir = self.config.get_path("output") / output_dir
-        return output_dir / f"印花税计税表 {company} {period}.xlsx"
+        base = output_dir / f"印花税计税表 {company} {period}"
+        if suffix:
+            return base.with_name(base.name + suffix.lower())
+        template_name = str(self.get("模板文件") or "").strip()
+        if template_name:
+            template_suffix = Path(template_name).suffix.lower()
+            if template_suffix in REPORT_SUFFIXES:
+                return base.with_name(base.name + template_suffix)
+        for ext in REPORT_SUFFIXES:
+            candidate = base.with_name(base.name + ext)
+            if candidate.is_file():
+                return candidate
+        return base.with_name(base.name + ".xlsx")
 
     def historical_report(self):
         """只分录录入时读取共享盘中的历史运行表。"""
@@ -280,19 +297,20 @@ class StampTaxFlow:
             if not template.is_absolute():
                 template = input_dir / template
         else:
-            candidates = [p for p in input_dir.glob("*印花税计税表*.xlsx")
+            candidates = [p for suffix in REPORT_SUFFIXES
+                          for p in input_dir.glob(f"*印花税计税表*{suffix}")
                           if not p.name.startswith("~$")
                           and p.resolve() != Path(ledger_path).resolve()]
             if len(candidates) != 1:
                 raise ConfigError(
-                    "输入目录需有唯一包含“印花税计税表”的 xlsx 模板，"
+                    "输入目录需有唯一包含“印花税计税表”的 xlsx/xlsm 模板，"
                     "或配置 印花税配置.模板文件"
                 )
             template = candidates[0]
         if not template.is_file():
             raise ConfigError(f"印花税模板不存在：{template}")
 
-        destination = self.report_path()
+        destination = self.report_path(template.suffix)
         if destination.resolve() in (template.resolve(), Path(ledger_path).resolve()):
             raise ConfigError(f"输出文件不能与输入重合：{destination}")
         if destination.exists():

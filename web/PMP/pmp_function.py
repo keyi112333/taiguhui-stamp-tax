@@ -2,7 +2,7 @@
 
 页面操作顺序与录制脚本一致：
 进入采购-报表 → 展开成本中心并逐个勾选 → 展开采购订单状态并逐个勾选 →
-填写采购订单审批日期 → 清空采购订单日期 → 排序方式/文件格式 → 下载 →
+按模板填写的日期类型处理日期区间（见 apply_date_filters）→ 排序方式/文件格式 → 下载 →
 在报表列表点刷新，等最新一条变为“已完成”后再下载文件。
 """
 import re
@@ -17,6 +17,8 @@ from utils.helpers import ensure_dir, get_timestamp
 PMP_HOME_URL = "https://pmp.swireproperties.com.cn/home/"
 COST_CENTER_FIELD = "成本中心arrow_drop_down"
 STATUS_FIELD = "采购订单状态arrow_drop_down"
+APPROVAL_LABELS = ("采购订单审批日期从", "采购订单审批日期至")
+ORDER_LABELS = ("采购订单日期从", "采购订单日期至")
 REPORT_MENU_SEARCH = "#q-portal--menu--2"
 REFRESH_SELECTOR = ".btn-refresh > .svg-icon"
 POPUP_SELECTOR = "[id^='q-portal--menu--'], [role='menu']"
@@ -218,21 +220,58 @@ def _fill_date(page, label, value):
     logger.info(f"PMP 已填写“{label}”：{value}")
 
 
-def fill_approval_dates(page, date_from, date_to):
-    """采购订单审批日期从/至。"""
-    _fill_date(page, "采购订单审批日期从", date_from)
-    _fill_date(page, "采购订单审批日期至", date_to)
+def _fill_dates(page, from_label, to_label, date_from, date_to):
+    _fill_date(page, from_label, date_from)
+    _fill_date(page, to_label, date_to)
 
 
-def clear_order_dates(page):
-    """清空采购订单日期从/至（必须在审批日期填写之后）。"""
-    for label in ("采购订单日期从", "采购订单日期至"):
+def _clear_dates(page, labels):
+    for label in labels:
         box = page.get_by_role("textbox", name=label).first
         box.wait_for(state="visible", timeout=20000)
         box.click()
         box.fill("")
         box.press("Tab")
         logger.info(f"PMP 已清空“{label}”")
+
+
+def fill_approval_dates(page, date_from, date_to):
+    """采购订单审批日期从/至。"""
+    _fill_dates(page, *APPROVAL_LABELS, date_from, date_to)
+
+
+def fill_order_dates(page, date_from, date_to):
+    """采购订单日期从/至。"""
+    _fill_dates(page, *ORDER_LABELS, date_from, date_to)
+
+
+def clear_order_dates(page):
+    """清空采购订单日期从/至（必须在审批日期填写之后）。"""
+    _clear_dates(page, ORDER_LABELS)
+
+
+def clear_approval_dates(page):
+    """清空采购订单审批日期从/至（必须在采购订单日期填写之后）。"""
+    _clear_dates(page, APPROVAL_LABELS)
+
+
+def apply_date_filters(page, settings):
+    """按模板填写的日期类型决定填写/清空的先后。
+
+    只填审批日期：先填审批日期，再清空订单日期；
+    只填订单日期：先填订单日期，再清空审批日期；
+    两组都填：都填上，先后无所谓。
+    """
+    approval = bool(settings.get("approval_from") and settings.get("approval_to"))
+    order = bool(settings.get("order_from") and settings.get("order_to"))
+    if approval:
+        fill_approval_dates(page, settings["approval_from"], settings["approval_to"])
+    if order:
+        fill_order_dates(page, settings["order_from"], settings["order_to"])
+    if approval and not order:
+        clear_order_dates(page)
+    elif order and not approval:
+        clear_approval_dates(page)
 
 
 def _choose_option(page, pattern, value):
@@ -359,8 +398,7 @@ def download_po_commitment_report(page, url, settings, destination_dir,
     open_report_page(page, url=url, timeout=timeout)
     _select_options(page, COST_CENTER_FIELD, settings["cost_centers"])
     _select_options(page, STATUS_FIELD, settings["statuses"])
-    fill_approval_dates(page, settings["approval_from"], settings["approval_to"])
-    clear_order_dates(page)
+    apply_date_filters(page, settings)
     choose_sort_and_format(page, settings["sort"], settings["file_format"])
     page.get_by_role("button", name="下载").first.click()
     logger.info("PMP 已点击下载，等待报表生成")
